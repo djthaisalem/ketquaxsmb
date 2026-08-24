@@ -10,9 +10,11 @@ import './admin-vip-results.css';
 import './admin-research-backtest.css';
 import NoticePopup from './NoticePopup';
 import BalancedDistinctBacktest from './BalancedDistinctBacktest';
+import ManualCrawlPanel from './ManualCrawlPanel';
 
 const API = '/api/admin';
 const menu = [
+  ['crawl', 'Crawl dữ liệu', 'Chạy bù kỳ quay bị lỡ'],
   ['overview', 'Tổng quan', 'Theo dõi dữ liệu và vận hành'],
   ['api', 'Quản lý API', 'Nguồn dữ liệu và lịch quét'],
   ['payments', 'Cổng thanh toán', 'Thiết lập phương thức nạp gói'],
@@ -159,6 +161,16 @@ export default function AdminApp() {
       setNotice('Đã lưu lịch quét. Server sẽ áp dụng giờ mới trong tối đa 1 phút.');
     } catch (err) { setError(err.message); }
   }
+  async function runManualCrawl(date) {
+    try {
+      setLoading(true); setError(''); setNotice('');
+      const result = await request('/crawl', token, { method: 'POST', body: JSON.stringify({ date }) });
+      await load('overview');
+      await load('api');
+      setNotice(result.message || 'Đã crawl dữ liệu và bắt đầu cập nhật các thống kê.');
+    } catch (err) { setError(err.message); } finally { setLoading(false); }
+  }
+
   async function savePayments(settings) {
     try {
       await request('/payments', token, { method: 'PUT', body: JSON.stringify({ settings }) });
@@ -205,6 +217,7 @@ export default function AdminApp() {
         await load('plans');
       } catch (err) { setError(err.message); throw err; }
     }} />;
+    if (page === 'crawl') return <ManualCrawlPanel onRun={runManualCrawl} running={loading} />;
     if (page === 'overview') {
       const overview = data.overview;
       return <><div className="cms-stat-grid"><Card label="Kỳ quay đã lưu" value={overview?.draws.total?.toLocaleString('vi-VN')} note={`Từ ${formatDate(overview?.draws.first_date)} đến ${formatDate(overview?.draws.latest_date)}`} /><Card label="User đang hoạt động" value={overview?.users.active} note={`${overview?.users.total ?? 0} user trong CMS`} /><Card label="Gói đang mở bán" value={overview?.plans.active} note={`${overview?.plans.total ?? 0} gói đã cấu hình`} /></div><section className="cms-panel"><div className="cms-panel-title"><div><p className="cms-kicker">NHẬT KÝ QUÉT DỮ LIỆU</p><h2>Lần vận hành gần nhất</h2></div><span className="cms-badge">PostgreSQL local</span></div><div className="cms-table-wrap"><table><thead><tr><th>Nguồn</th><th>Khoảng dữ liệu</th><th>Thành công</th><th>Lỗi</th><th>Hoàn tất</th></tr></thead><tbody>{overview?.crawlRuns?.map((run, index) => <tr key={index}><td>{run.source_name}</td><td>{formatDate(run.from_date)} — {formatDate(run.to_date)}</td><td><b className="cms-success">{run.successful_days}</b> ngày</td><td>{run.failed_days}</td><td>{run.finished_at ? new Date(run.finished_at).toLocaleString('vi-VN') : 'Đang chạy'}</td></tr>) || <tr><td colSpan="5">Chưa có nhật ký.</td></tr>}</tbody></table></div></section></>;

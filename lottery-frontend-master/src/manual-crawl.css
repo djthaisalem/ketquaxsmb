@@ -1,0 +1,6 @@
+.cms-manual-crawl { display: grid; gap: 22px; }
+.cms-manual-crawl form { display: flex; align-items: end; gap: 14px; flex-wrap: wrap; }
+.cms-manual-crawl label { display: grid; gap: 8px; min-width: 250px; font-weight: 700; color: #b9c7dd; }
+.cms-manual-crawl button { min-height: 48px; }
+.cms-manual-crawl > small { color: #91a4c3; }
+@media (max-width: 640px) { .cms-manual-crawl form, .cms-manual-crawl label, .cms-manual-crawl button { width: 100%; } }

@@ -5,10 +5,18 @@ import { allowLoginAttempt, clearLoginFailures, recordLoginFailure } from '../au
 import { saveTelegramSettings, telegramSettings } from '../telegram.mjs';
 import { getInternalBacktest, getReferenceFormulaBacktest, refreshInternalBacktest, refreshReferenceFormulaBacktest } from '../internal-backtest.mjs';
 import { getBalancedDistinctJob, startBalancedDistinctJob } from '../balanced-distinct-jobs.mjs';
+import { refreshHomepageForecasts, refreshHomepageStatistics } from './dashboard.controller.mjs';
+import { runCrawl } from './crawl.controller.mjs';
+import { todayVietnam } from '../daily-crawler.mjs';
+import { storeVipResultHistory } from '../vip-result-history.mjs';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const sessions = new Map();
 const adminUsername = process.env.ADMIN_USERNAME || 'admin';
 const adminPassword = process.env.ADMIN_PASSWORD || 'Allin@8888';
+const vipSnapshotWorkerPath = fileURLToPath(new URL('../vip-snapshot-worker.mjs', import.meta.url));
+const internalBacktestWorkerPath = fileURLToPath(new URL('../internal-backtest-worker.mjs', import.meta.url));
 
 const safeUser = (row) => ({
   ...row,
@@ -23,6 +31,22 @@ const crawlerSettings = (value = {}) => ({
   schedule: String(value.schedule || '').match(/([01]\d|2[0-3]):[0-5]\d/)?.[0] || '19:00',
   enabled: value.enabled !== false,
 });
+
+const addDays = (date, offset) => {
+  const value = new Date(`${date}T00:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + offset);
+  return value.toISOString().slice(0, 10);
+};
+
+const queueWorker = (workerPath, args = []) => {
+  const worker = spawn(process.execPath, [workerPath, ...args], {
+    detached: true,
+    env: process.env,
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  worker.unref();
+};
 
 export const login = (req, res) => {
   if (!allowLoginAttempt('admin', req, res)) return;
@@ -72,6 +96,31 @@ export const apiStatus = async (_req, res, next) => {
       ],
       latestDate: latest.rows[0].latest_date,
       settings: settings.rows,
+    });
+  } catch (error) { return next(error); }
+};
+
+export const crawlNow = async (req, res, next) => {
+  try {
+    const requestedDate = String(req.body?.date || todayVietnam());
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) {
+      return res.status(400).json({ error: 'Ngày crawl không hợp lệ.' });
+    }
+    const result = await runCrawl(requestedDate);
+    if (result.successfulDays < 1) {
+      return res.status(422).json({ error: 'Chưa lấy được kết quả cho ngày đã chọn. Hãy thử lại khi nguồn đã công bố kết quả.', result });
+    }
+    await refreshHomepageForecasts([-2, -1, 0, 1].map((offset) => addDays(requestedDate, offset)));
+    await refreshHomepageStatistics();
+    await Promise.all([-2, -1, 0].map((offset) => storeVipResultHistory(addDays(requestedDate, offset))));
+    queueWorker(internalBacktestWorkerPath);
+    queueWorker(vipSnapshotWorkerPath, [addDays(requestedDate, 1)]);
+    void refreshReferenceFormulaBacktest().catch((error) => console.error(`Reference backtest refresh failed: ${error.message}`));
+    return res.json({
+      ok: true,
+      date: requestedDate,
+      result,
+      message: `Đã crawl ${requestedDate} và cập nhật trang chủ. Kết quả VIP và backtest đang được cập nhật nền.`,
     });
   } catch (error) { return next(error); }
 };

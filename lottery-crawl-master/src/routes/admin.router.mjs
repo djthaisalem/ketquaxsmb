@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { apiStatus, createPlan, createUser, deleteUser, getBalancedDistinctResearchJob, getResearchBacktest, listNotifications, listPlans, listResults, listUsers, listVipResults, login, overview, paymentSettings, refreshReferenceResearchBacktest, refreshResearchBacktest, requireAdmin, runBalancedDistinctResearch, updateApiSetting, updatePaymentRequest, updatePaymentSettings, updatePlan, updateTelegram, updateUser } from '../controllers/admin.controller.mjs';
+import { apiStatus, crawlNow, createPlan, createUser, deleteUser, getBalancedDistinctResearchJob, getResearchBacktest, listNotifications, listPlans, listResults, listUsers, listVipResults, login, overview, paymentSettings, refreshReferenceResearchBacktest, refreshResearchBacktest, requireAdmin, runBalancedDistinctResearch, updateApiSetting, updatePaymentRequest, updatePaymentSettings, updatePlan, updateTelegram, updateUser } from '../controllers/admin.controller.mjs';
 
 const adminRoutes = Router();
 
@@ -7,6 +7,7 @@ adminRoutes.post('/login', login);
 adminRoutes.use(requireAdmin);
 adminRoutes.get('/overview', overview);
 adminRoutes.get('/api-status', apiStatus);
+adminRoutes.post('/crawl', crawlNow);
 adminRoutes.put('/settings/:key', updateApiSetting);
 adminRoutes.get('/payments', paymentSettings);
 adminRoutes.put('/payments', updatePaymentSettings);
