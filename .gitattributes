@@ -1,0 +1,2 @@
+# Preserve bytes used by deployment SHA256 checks across Windows checkouts.
+* -text

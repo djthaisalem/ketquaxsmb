@@ -36,10 +36,14 @@ export function applySeo() {
 
   document.title = title;
   setMeta('name', 'description', description);
-  setMeta('name', 'robots', isAdmin ? 'noindex,nofollow,noarchive' : 'index,follow');
+  setMeta('name', 'robots', isAdmin || tab === 'strategy' ? 'noindex,follow,noarchive' : 'index,follow');
   setMeta('property', 'og:title', title);
   setMeta('property', 'og:description', description);
   setMeta('property', 'og:url', `${origin}${canonicalPath}`);
+  setMeta('name', 'twitter:title', title);
+  setMeta('name', 'twitter:description', description);
+  const graph = document.head.querySelector('script[type="application/ld+json"]');
+  if (graph) graph.textContent = JSON.stringify({'@context':'https://schema.org','@type':'WebPage','@id':`${origin}${canonicalPath}#webpage`,url:`${origin}${canonicalPath}`,name:title,description,inLanguage:'vi-VN',isPartOf:{'@id':`${origin}/#website`}});
   const canonical = document.head.querySelector('link[rel="canonical"]');
   if (canonical) canonical.setAttribute('href', `${origin}${canonicalPath}`);
 }

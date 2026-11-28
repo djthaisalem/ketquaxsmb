@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { frontendSeo } from './src/frontend-seo.mjs';
 /*
  * import libs
  */
@@ -31,7 +33,8 @@ const httpServer = http.createServer(app);
 /*
  * use middleware
  */
-app.enable('trust proxy');
+app.set('trust proxy', 'loopback');
+app.disable('x-powered-by');
 
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim()) : false }));
@@ -49,17 +52,23 @@ app.get('/', (req, res) => {
 });
 
 app.get('/app', (req, res) => {
-  res.sendFile(path.join(frontendBuildPath, 'index.html'));
+  res.type('html').send(frontendSeo(readFileSync(path.join(frontendBuildPath, 'index.html'),'utf8'),String(req.query.tab || 'result')));
 });
 
-app.get('*', (req, res) => {
-  res.sendFile(path.join(frontendBuildPath, 'index.html'));
+app.get('/admin', (req,res)=>res.set('X-Robots-Tag','noindex, noarchive').type('html').send(frontendSeo(readFileSync(path.join(frontendBuildPath,'index.html'),'utf8'),'strategy',true)));
+app.get('/{*path}', (req,res)=>res.status(404).set('X-Robots-Tag','noindex').type('html').send('<!doctype html><html lang="vi"><meta charset="utf-8"><title>Không tìm thấy trang | XSMB</title><h1>Không tìm thấy trang</h1><a href="/">Về trang chủ XSMB</a></html>'));
+
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  const status = error.status >= 400 && error.status < 500 ? error.status : 500;
+  console.error(error);
+  res.status(status).json({ error: status === 500 ? 'Lỗi xử lý yêu cầu.' : 'Yêu cầu không hợp lệ.' });
 });
 
 /*
  * run server
  */
-httpServer.listen(port, () => {
+httpServer.listen(port, process.env.HOST || '127.0.0.1', () => {
   console.log(`Server is listening on port ${port}`);
   if (process.env.DISABLE_DAILY_SCHEDULE !== 'true') startDailyCrawlSchedule();
 });

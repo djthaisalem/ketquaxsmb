@@ -1,0 +1,11 @@
+/* Shared Vietnamese typography; keep icon fonts independent. */
+@font-face{font-family:"XSMB Sans";src:url('/fonts/NotoSans-Variable.ttf') format('truetype');font-style:normal;font-weight:100 900;font-display:swap}
+:root{--font-vietnamese:"XSMB Sans","Segoe UI",Arial,sans-serif}
+html{font-synthesis:none;text-size-adjust:100%;-webkit-text-size-adjust:100%}
+body,body :where(h1,h2,h3,h4,h5,h6,p,a,button,input,select,textarea,label,legend,summary,small,strong,b,em,span,div,section,article,header,footer,nav,table,th,td,li,dt,dd):not([class*="material-symbols"]):not([class*="material-icons"]){font-family:var(--font-vietnamese)!important}
+body{line-height:1.6}
+button,input,select,textarea{line-height:1.5}
+h1,h2,h3,h4,h5,h6{line-height:1.4!important;letter-spacing:normal!important}
+.eyebrow,.cms-kicker,.cms-sidebar-label{line-height:1.6!important;letter-spacing:.04em!important}
+.app-shell .member-method-numbers,.app-shell .strategy-row strong,.cms-app .cms-special{line-height:1.5;font-variant-numeric:tabular-nums}
+body .vip-upgrade-ticker span{line-height:1.65;text-shadow:0 0 6px #06b6d480}

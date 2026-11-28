@@ -1,5 +1,5 @@
 import axios from 'axios';
-import cheerio from 'cheerio';
+import * as cheerio from 'cheerio';
 const lotteryController = {};
 
 lotteryController.getByDate = async (req, res) => {
@@ -9,6 +9,10 @@ lotteryController.getByDate = async (req, res) => {
       return;
     }
 
+    if (typeof req.query.date !== 'string' || !/^\d{2}-\d{2}-\d{4}$/.test(req.query.date)) {
+      return res.status(400).json({ error: 'Ngày phải theo định dạng DD-MM-YYYY.' });
+    }
+
     const numbers = [];
     const names = [];
     const results = {};
@@ -16,6 +20,8 @@ lotteryController.getByDate = async (req, res) => {
     let url = 'https://az24.vn/xsmb-' + req.query.date + '.html';
     const result = await axios(url, {
       method: 'GET',
+      timeout: 30_000,
+      maxContentLength: 2 * 1024 * 1024,
     });
 
     if (!result) {

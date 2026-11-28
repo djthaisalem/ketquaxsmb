@@ -267,6 +267,47 @@ function monthly(rows) {
   return [...groups.entries()].map(([month, monthRows]) => ({ month, ...summarize(monthRows) }));
 }
 
+function buildNextForecast(draws, methods) {
+  const source = draws.at(-1);
+  if (!source || draws.length < 200) return null;
+  const history = draws.slice(0, -1);
+  const simple = createSimpleSelections(draws).at(-1);
+  const balanced = chooseCandidates(source, history);
+  const forecasts = [
+    { key: 'balanced-distinct', selectionType: 'pairs', selections: balanced.selected, numbers: balanced.selected.flatMap((item) => item.pair) },
+    { key: 'gan-top-2', selectionType: 'numbers', predictions: simple.gan, numbers: simple.gan.map((item) => item.number) },
+    { key: 'roi-3-ky', selectionType: 'numbers', predictions: simple.roi3, numbers: simple.roi3.map((item) => item.number) },
+  ].map((forecast) => {
+    const method = methods.find((item) => item.key === forecast.key);
+    const summary = method?.summary;
+    const reliability = Math.max(0, (summary?.wilsonLow || 0) - (summary?.baselineRate || 0));
+    return { ...forecast, name: method?.name, reliability, status: summary?.status?.key || 'insufficient' };
+  });
+  const votes = new Map();
+  forecasts.forEach((forecast) => {
+    const weight = forecast.reliability > 0 ? 1 + forecast.reliability * 10 : 0.25;
+    forecast.numbers.forEach((number) => {
+      const current = votes.get(number) || { number, score: 0, sources: [] };
+      current.score += weight;
+      current.sources.push(forecast.key);
+      votes.set(number, current);
+    });
+  });
+  const ranked = [...votes.values()].sort((left, right) => right.score - left.score || right.sources.length - left.sources.length || left.number.localeCompare(right.number));
+  const priority = ranked.slice(0, 2);
+  const issued = priority.some((item) => item.sources.length >= 2) || forecasts.some((item) => item.status === 'signal');
+  return {
+    sourceDate: source.date,
+    targetDate: new Date(new Date(`${source.date}T00:00:00Z`).getTime() + 86400000).toISOString().slice(0, 10),
+    forecasts,
+    priority,
+    issued,
+    policy: issued
+      ? 'Cặp ưu tiên được tổng hợp từ đồng thuận hoặc từ phương pháp có tín hiệu thực chiến vượt nền.'
+      : 'Chưa đủ đồng thuận hoặc bằng chứng thực chiến để phát hành; chỉ hiển thị theo dõi.',
+  };
+}
+
 export async function calculateBalancedDistinctWalkForward({ from, to, onProgress = null }) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from || '') || !/^\d{4}-\d{2}-\d{2}$/.test(to || '')) throw new Error('Khoảng ngày backtest không hợp lệ.');
   if (from > to) throw new Error('Ngày bắt đầu phải trước ngày kết thúc.');
@@ -353,6 +394,7 @@ export async function calculateBalancedDistinctWalkForward({ from, to, onProgres
     monthly: methods[0].monthly,
     rows,
   };
+  report.future = buildNextForecast(draws, methods);
   reportCache.set(cacheKey, report);
   return report;
 }

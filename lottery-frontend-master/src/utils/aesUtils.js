@@ -1,4 +1,4 @@
-let CryptoJS = require('crypto-js');
+import CryptoJS from 'crypto-js';
 
 export class AESUtil {
   constructor() {

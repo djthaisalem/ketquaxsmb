@@ -10,12 +10,13 @@ export function isCrawlRunning() {
 export async function runCrawl(date = todayVietnam()) {
   if (running) throw new Error('Một tiến trình crawl đang chạy.');
   running = true;
-  const client = await pool.connect();
+  let client;
   try {
+    client = await pool.connect();
     return await crawlDates(client, date);
   } finally {
-    client.release();
     running = false;
+    client?.release();
   }
 }
 

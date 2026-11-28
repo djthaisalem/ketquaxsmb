@@ -1,5 +1,5 @@
 import express from 'express';
-const rootRoute = express();
+const rootRoute = express.Router();
 
 /*
  * import routes

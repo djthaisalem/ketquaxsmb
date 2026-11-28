@@ -8,8 +8,8 @@ export function allowLoginAttempt(scope, req, res) {
   const key = keyFor(scope, req);
   const record = attempts.get(key);
   if (!record || record.until <= Date.now()) return true;
-  if (record.count < MAX_ATTEMPTS) return true;
-  res.status(429).json({ error: 'Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau 15 phút.' });
+  if (record.count < (scope === 'register' ? 20 : MAX_ATTEMPTS)) return true;
+  res.status(429).json({ error: scope === 'register' ? 'Quá nhiều yêu cầu đăng ký. Vui lòng thử lại sau 15 phút.' : 'Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau 15 phút.' });
   return false;
 }
 

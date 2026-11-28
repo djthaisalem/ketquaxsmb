@@ -1,3 +1,5 @@
+import {homepageHighlights} from '../controllers/homepage-highlights.mjs';
+import { memberStatistics } from '../controllers/membership-statistics.mjs';
 import { Router } from 'express';
 const lotteryRoutes = new Router();
 
@@ -6,8 +8,9 @@ const lotteryRoutes = new Router();
  */
 import lotteryController from '../controllers/lottery.controller.mjs';
 import { advanced, byDate, frequency, gaps, homepageForecasts, homepageStatistics, latest, numberQuery, overview, strategies, tripleReport, vipStrategies } from '../controllers/dashboard.controller.mjs';
+import { requireAdmin } from '../controllers/admin.controller.mjs';
 import { crawlToday } from '../controllers/crawl.controller.mjs';
-import { activePlans, authenticate, getMemberAccount, loginMember, paymentMethods, registerMember, requestPlan, requireVip, submitPaymentRequest, updateMemberEmail, updateMemberPassword, vipHistory, vipTrialResults } from '../controllers/membership.controller.mjs';
+import { activePlans, startTrial, authenticate, getMemberAccount, loginMember, paymentMethods, registerMember, requestPlan, requireVip, submitPaymentRequest, updateMemberEmail, updateMemberPassword, vipHistory, vipTrialResults } from '../controllers/membership.controller.mjs';
 
 /*
  * define route
@@ -25,17 +28,20 @@ lotteryRoutes.get('/statistics/strategies', strategies);
 lotteryRoutes.get('/statistics/vip-strategies', authenticate, requireVip, vipStrategies);
 lotteryRoutes.get('/homepage-forecasts', homepageForecasts);
 lotteryRoutes.get('/homepage-statistics', homepageStatistics);
+lotteryRoutes.get('/homepage-highlights', homepageHighlights);
 lotteryRoutes.get('/membership-plans', activePlans);
 lotteryRoutes.get('/payment-methods', paymentMethods);
 lotteryRoutes.post('/member/register', registerMember);
 lotteryRoutes.post('/member/login', loginMember);
 lotteryRoutes.get('/member/account', authenticate, getMemberAccount);
+lotteryRoutes.post('/member/trial', authenticate, startTrial);
 lotteryRoutes.put('/member/email', authenticate, updateMemberEmail);
 lotteryRoutes.put('/member/password', authenticate, updateMemberPassword);
 lotteryRoutes.post('/member/plan-request', authenticate, requestPlan);
 lotteryRoutes.post('/member/payment-requests/:id/submit', authenticate, submitPaymentRequest);
-lotteryRoutes.get('/member/vip-trial-results', authenticate, vipTrialResults);
-lotteryRoutes.get('/member/vip-history', authenticate, vipHistory);
-lotteryRoutes.post('/crawl', crawlToday);
+lotteryRoutes.get('/member/vip-trial-results', authenticate, requireVip, vipTrialResults);
+lotteryRoutes.get('/member/statistics', authenticate, requireVip, memberStatistics);
+lotteryRoutes.get('/member/vip-history', authenticate, requireVip, vipHistory);
+lotteryRoutes.post('/crawl', requireAdmin, crawlToday);
 
 export default lotteryRoutes;

@@ -17,9 +17,10 @@ function queueVipSnapshotRefresh(targetDate) {
   const worker = spawn(process.execPath, [vipSnapshotWorkerPath, targetDate], {
     detached: true,
     env: process.env,
-    stdio: 'ignore',
+    stdio: ['ignore', 'inherit', 'inherit'],
     windowsHide: true,
   });
+  worker.on('error', (error) => console.error('Worker startup failed:', error.message));
   worker.unref();
   console.log(`VIP snapshot refresh queued for ${targetDate}.`);
 }
@@ -28,9 +29,10 @@ function queueInternalBacktestRefresh() {
   const worker = spawn(process.execPath, [internalBacktestWorkerPath], {
     detached: true,
     env: process.env,
-    stdio: 'ignore',
+    stdio: ['ignore', 'inherit', 'inherit'],
     windowsHide: true,
   });
+  worker.on('error', (error) => console.error('Worker startup failed:', error.message));
   worker.unref();
   console.log('Internal backtest refresh queued.');
 }

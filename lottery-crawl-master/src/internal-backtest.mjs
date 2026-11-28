@@ -1,7 +1,9 @@
+import { roi3Targets } from './research-statistics.mjs';
 import pool from './db.mjs';
 
 const twoDigits = (value) => String(value).slice(-2).padStart(2, '0');
 const values = Array.from({ length: 100 }, (_, index) => String(index).padStart(2, '0'));
+const nextDate = (date) => new Date(new Date(`${date}T00:00:00Z`).getTime() + 86400000).toISOString().slice(0, 10);
 
 function wilsonLowerBound(wins, samples) {
   if (!samples) return 0;
@@ -96,7 +98,7 @@ export async function calculateInternalBacktest() {
     }
 
     if (index >= 3) {
-      const roiCandidates = values.filter((number) => [1, 2, 3].every((offset) => draws[index - offset].numbers.has(number))).slice(0, 2);
+      const roiCandidates = roi3Targets(draws.slice(index-3,index));
       if (roiCandidates.length) {
         const roiHits = roiCandidates.filter((number) => draw.numbers.has(number));
         roi3.samples += roiCandidates.length;
@@ -112,6 +114,13 @@ export async function calculateInternalBacktest() {
 
     draw.numbers.forEach((number) => { lastSeen[Number(number)] = index; });
   });
+
+  const latest = draws.at(-1);
+  const nextGan = values
+    .map((number, index) => ({ number, gap: lastSeen[index] === null ? draws.length : draws.length - lastSeen[index] - 1 }))
+    .sort((left, right) => right.gap - left.gap || left.number.localeCompare(right.number))
+    .slice(0, 2);
+  const nextRoi3 = roi3Targets(draws);
 
   return {
     sourceFrom: draws[0].date,
@@ -136,6 +145,14 @@ export async function calculateInternalBacktest() {
         note: 'Chưa đưa vào VIP nếu toàn lịch sử hoặc 365 kỳ gần nhất có cận dưới 95% không vượt baseline.',
       }),
     ],
+    future: {
+      sourceDate: latest.date,
+      targetDate: nextDate(latest.date),
+      forecasts: [
+        { key: 'gan-top-2', name: 'Lô gan · 2 số', numbers: nextGan.map((item) => item.number), detail: nextGan.map((item) => `${item.number}: vắng ${item.gap} kỳ`).join(' · ') },
+        { key: 'roi-3-ky', name: 'Lô rơi 3 kỳ', numbers: nextRoi3, detail: nextRoi3.length ? 'Xuất hiện trong cả 3 kỳ gần nhất.' : 'Không có số nào đủ điều kiện.' },
+      ],
+    },
     unavailableMethods: [
       'Cầu động 7 ngày: tài liệu không công bố phép biến đổi từ 7 kỳ sang số chốt.',
       'Lô kép từ GĐB: tài liệu không nêu quy tắc ghép cụ thể.',

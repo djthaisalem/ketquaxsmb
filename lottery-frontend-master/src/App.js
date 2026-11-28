@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import './index.css';
 import './mobile-usability.css';
 import StrategyPanel from './StrategyPanel';
 import StatsPanel from './StatsPanel';
 import StrategyAccess from './StrategyAccess';
-import DateInput from './DateInput';
+import DateInput, { parseDate } from './DateInput';
 import NoticePopup from './NoticePopup';
 import { applySeo } from './seo';
 
-const API_URL = '/api';
+const API_URL = (process.env.REACT_APP_API_URL || '/api').replace(/\/$/, '');
 const prizeOrder = ['db', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7'];
 
 function getHeadsAndTails(draw) {
@@ -27,6 +27,9 @@ function formatDate(value) {
 
 export default function App() {
   const [overview, setOverview] = useState(null);
+  const latestDateRef = useRef('');
+  const selectedDrawRef = useRef('');
+  const drawRequestRef = useRef(0);
   const [draw, setDraw] = useState(null);
   const [frequency, setFrequency] = useState([]);
   const [gaps, setGaps] = useState([]);
@@ -71,9 +74,12 @@ export default function App() {
         request('/lottery/statistics/frequency?limit=10'),
         request('/lottery/data-gaps'),
       ]);
+      latestDateRef.current = nextOverview.latest?.date || '';
       setOverview(nextOverview);
-      setDraw(nextOverview.latest);
-      setDate(nextOverview.latest?.date || '');
+      if (!selectedDrawRef.current) {
+        setDraw(nextOverview.latest);
+        setDate(nextOverview.latest?.date || '');
+      }
       setFrequency(nextFrequency.items);
       setGaps(nextGaps.items);
       setMessage('');
@@ -84,19 +90,30 @@ export default function App() {
     }
   }
 
-  async function findDraw(event) {
-    event.preventDefault();
-    if (!date) return;
+  async function loadSelectedDraw(selected) {
+    if (!selected || selected < '2005-01-01') return setMessage('Nhập ngày hợp lệ theo định dạng dd/mm/yyyy, từ 01/01/2005.');
+    selectedDrawRef.current = selected;
+    const requestId = ++drawRequestRef.current;
+    setDate(selected);
     setLoading(true);
     try {
-      setDraw(await request(`/lottery/draws/${date}`));
+      const result = await request(`/lottery/draws/${selected}`, {cache:'no-store'});
+      if (requestId !== drawRequestRef.current) return;
+      setDraw(result);
       setMessage('');
     } catch (error) {
+      if (requestId !== drawRequestRef.current) return;
       setDraw(null);
       setMessage(error.message);
     } finally {
-      setLoading(false);
+      if (requestId === drawRequestRef.current) setLoading(false);
     }
+  }
+
+  function findDraw(event) {
+    event.preventDefault();
+    const typed = event.currentTarget.elements.namedItem('draw-date')?.value;
+    return loadSelectedDraw(typed === undefined ? date : parseDate(typed));
   }
 
   async function loadAnalysis(event) {
@@ -121,7 +138,30 @@ export default function App() {
     } catch (error) { setMessage(error.message); }
   }
 
-  // Dữ liệu tổng quan được tải một lần khi mở dashboard.
+  useEffect(() => {
+    let cancelled = false, refreshing = false;
+    const refresh = async () => {
+      if (refreshing || document.visibilityState === 'hidden') return;
+      refreshing = true;
+      try {
+        const next = await request('/lottery/dashboard', {cache:'no-store'});
+        if (cancelled) return;
+        const previousLatest = latestDateRef.current;
+        const followLatest = !selectedDrawRef.current || selectedDrawRef.current === previousLatest;
+        if (followLatest) selectedDrawRef.current = '';
+        latestDateRef.current = next.latest?.date || '';
+        setOverview(next);
+        setDraw(current => followLatest ? next.latest : current);
+        setDate(current => !current || current === previousLatest ? next.latest?.date || current : current);
+      } catch { /* Keep the last available draw if a background refresh fails. */ }
+      finally { refreshing = false; }
+    };
+    const timer = setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { cancelled = true; clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
+  }, []);
+
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { loadDashboard(); loadAnalysis(); }, []);
 
@@ -145,13 +185,13 @@ export default function App() {
         <section className="hero">
           <div>
             <p className="eyebrow">Xổ số miền Bắc</p>
-            <h1>Tra cứu nhanh, <em>đọc dữ liệu dễ.</em></h1>
+            <h1>Tra cứu XSMB, <em>thống kê lô miền Bắc.</em></h1>
             <p className="hero-copy">Kết quả từng ngày, bảng lô tô đầu–đuôi và tần suất xuất hiện được gom vào một không gian làm việc rõ ràng.</p>
           </div>
           <form className="date-search" onSubmit={findDraw}>
             <label htmlFor="draw-date">Tra cứu kỳ quay</label>
             <div>
-              <DateInput id="draw-date" min="2005-01-01" value={date} onChange={setDate} />
+              <DateInput id="draw-date" min="2005-01-01" value={date} onChange={loadSelectedDraw} />
               <button type="submit">Xem kết quả</button>
             </div>
           </form>
@@ -164,6 +204,8 @@ export default function App() {
           <article><p>Kỳ mới nhất</p><strong>{formatDate(overview?.data?.last_date)}</strong><span>Đã đồng bộ từ nguồn Minh Ngọc</span></article>
           <article><p>Ngày cần kiểm tra</p><strong>{gaps.length}</strong><span>Trong khoảng dữ liệu đã chọn</span></article>
         </section>
+
+        {activeView === 'result' && <loto-highlights />}
 
         <section className="content-grid">
           <article className="panel result-panel">

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import DateInput from './DateInput';
+import { adminApi } from './adminApi';
 import './balanced-distinct-backtest.css';
 import './balanced-distinct-progress.css';
 
@@ -63,7 +64,7 @@ export default function BalancedDistinctBacktest({ token, maxDate }) {
     setMessage('');
     setProgress({ completed: 0, total: 0, date: null });
     try {
-      const response = await fetch('/api/admin/research-backtest/balanced-distinct/run', {
+      const response = await fetch(adminApi('/research-backtest/balanced-distinct/run'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(range),
@@ -74,7 +75,7 @@ export default function BalancedDistinctBacktest({ token, maxDate }) {
       while (job?.status === 'running') {
         setProgress(job.progress || { completed: 0, total: 0, date: null });
         await new Promise((resolve) => setTimeout(resolve, 1500));
-        const statusResponse = await fetch(`/api/admin/research-backtest/balanced-distinct/jobs/${job.id}`, { headers: { Authorization: `Bearer ${token}` } });
+        const statusResponse = await fetch(adminApi(`/research-backtest/balanced-distinct/jobs/${job.id}`), { headers: { Authorization: `Bearer ${token}` } });
         const statusPayload = await statusResponse.json();
         if (!statusResponse.ok) throw new Error(statusPayload.error || 'Không thể đọc tiến độ backtest.');
         job = statusPayload.job;
@@ -109,6 +110,11 @@ export default function BalancedDistinctBacktest({ token, maxDate }) {
       {message && <p className="cms-balanced-error">{message}</p>}
     </section>
 
+    {report?.future && <section className="cms-balanced-future">
+      <div><p className="cms-kicker">DỰ ĐOÁN KỲ KẾ TIẾP · TỔNG HỢP 3 PHƯƠNG PHÁP</p><h2>{formatDate(report.future.targetDate)}</h2><p>Khóa từ dữ liệu đến {formatDate(report.future.sourceDate)}. {report.future.policy}</p></div>
+      <div className="cms-balanced-future-priority"><span>{report.future.issued ? 'CẶP ƯU TIÊN' : 'THEO DÕI'}</span><strong>{report.future.priority.map((item) => item.number).join(' · ') || 'Chưa đủ tín hiệu'}</strong><small>{report.future.priority.map((item) => `${item.number}: ${item.sources.join(', ')}`).join(' | ')}</small></div>
+      <div className="cms-balanced-future-methods">{report.future.forecasts.map((forecast) => <article key={forecast.key}><b>{forecast.name}</b><strong>{forecast.numbers.join(' · ') || 'Không có số'}</strong><small>{forecast.status === 'signal' ? 'Có tín hiệu thực chiến' : 'Chỉ theo dõi'}</small></article>)}</div>
+    </section>}
     {activeMethod && <>
       <nav className="cms-balanced-method-tabs" aria-label="Chọn phương pháp backtest">
         {visibleMethods.map((method) => <button type="button" className={method.key === activeMethod.key ? 'active' : ''} onClick={() => chooseMethod(method.key)} key={method.key}>

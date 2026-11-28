@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:net';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {fileURLToPath} from 'node:url';
+import {circularBlockInterval,roi3Targets} from '../src/research-statistics.mjs';
+import {buildHot14Report,hot14Targets} from '../src/hot14-backtest.mjs';
+let checks=0;const ok=(value,message)=>{assert.ok(value,message);checks++;};
+const same=(a,b)=>{assert.deepEqual(a,b);checks++;};
+const add=(date,offset)=>new Date(Date.parse(date+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+const prizes=Array.from({length:42},(_,i)=>({date:add('2026-01-01',i),numbers:Array.from({length:27},()=>i>=28?'99':'01')}));
+const report=buildHot14Report(prizes,{from:'2026-01-15',to:'2026-02-11'});
+same(report.future.targets,hot14Targets(prizes.slice(-14).map(row=>({numbers:new Set(row.numbers)}))));
+ok(report.future.targets.includes('99'),'future uses latest complete draw');
+const range={from:'2026-01-15',to:'2026-01-25'};
+same(buildHot14Report(prizes,range),buildHot14Report(prizes.map(row=>row.date>range.to?{...row,numbers:Array(27).fill('88')}:row),range));
+const changed=buildHot14Report(prizes.map(row=>row.date==='2026-01-20'?{...row,numbers:Array(27).fill('77')}:row),{from:'2026-01-15',to:'2026-02-11'});
+same(report.rows.find(row=>row.date==='2026-01-20').targets,changed.rows.find(row=>row.date==='2026-01-20').targets);
+const incomplete=buildHot14Report([...prizes,{date:'2026-02-12',numbers:['88']}],{from:'2026-01-15',to:'2026-02-12'});
+ok(incomplete.future.sourceDate==='2026-02-11','incomplete actual excluded');
+const identical=buildHot14Report(prizes.slice(0,25),{from:'2026-01-15',to:'2026-01-25'}).rows.find(row=>row.day3.available);
+ok(Math.abs(identical.baselines[0]-identical.baselines[2])<1e-12,'union baseline for fixed pair');
+const hist=[['30','20','10'],['20','10','30'],['10','30','20']].map(values=>({unique:new Set(values)}));
+same(roi3Targets(hist),['10','20']);same(roi3Targets(hist.map(day=>({numbers:new Set([...day.unique].reverse())}))),['10','20']);
+same(circularBlockInterval(Array(29).fill(1),()=>1),null);
+const constant=circularBlockInterval(Array(70).fill(2),part=>part.reduce((a,b)=>a+b,0)/part.length);
+ok(constant.lower===2&&constant.upper===2,'constant bootstrap');
+const clustered=Array.from({length:140},(_,i)=>Math.floor(i/7)%2),mean=part=>part.reduce((a,b)=>a+b,0)/part.length;
+const blocked=circularBlockInterval(clustered,mean),iid=circularBlockInterval(clustered,mean,{blockLength:1});
+ok(blocked.upper-blocked.lower>iid.upper-iid.lower,'dependent observations widen interval');same(blocked,circularBlockInterval(clustered,mean));
+ok(blocked.comparisons===3,'three-horizon correction');
+console.log('PASS',checks,'unit research checks');
+const reservation=createServer();reservation.listen(0,'127.0.0.1');await once(reservation,'listening');const port=reservation.address().port;await new Promise(resolve=>reservation.close(resolve));
+const child=spawn(process.execPath,['index.mjs'],{cwd:fileURLToPath(new URL('../',import.meta.url)),env:{...process.env,PORT:String(port),HOST:'127.0.0.1',DISABLE_DAILY_SCHEDULE:'true',AUTO_CRAWL:'false',ADMIN_USERNAME:'research-admin',ADMIN_PASSWORD:'ResearchTests!2026'},stdio:['ignore','pipe','pipe'],windowsHide:true});
+let errors='';child.stderr.on('data',part=>errors+=part);child.stdout.resume();const base=`http://127.0.0.1:${port}`;
+try {
+ let ready=false;for(let i=0;i<80;i++){try{if((await fetch(base+'/api/lottery/dashboard')).ok){ready=true;break;}}catch{}await new Promise(resolve=>setTimeout(resolve,200));}
+ ok(ready,'server startup '+errors);
+ const auth=await fetch(base+'/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'research-admin',password:'ResearchTests!2026'})});ok(auth.ok,'login');const headers={Authorization:`Bearer ${(await auth.json()).token}`};
+ for(const [endpoint,method] of [['balanced-distinct/run','POST'],['balanced-distinct/jobs/missing','GET'],['prequential','GET'],['ensemble','GET'],['reference/refresh','POST']])ok((await fetch(base+'/api/admin/research-backtest/'+endpoint,{method,headers})).status===410,'archived '+endpoint);
+ ok((await fetch(base+'/api/admin/research-backtest/salem')).status===401,'worker authentication');
+ for(const query of ['from=2026-02-30&to=2026-03-01','from=2024-01-01&to=2026-11-28','from=2026-01-01&to=2026-11-28&windowDays=4'])ok((await fetch(base+'/api/admin/research-backtest/salem?'+query,{headers})).status===400,'input validation');
+ const url=base+'/api/admin/research-backtest/salem?from=2026-01-01&to=2026-11-28&windowDays=1';
+ const start=await fetch(url,{headers});ok(start.status===202,'background response');const job=(await start.json()).job;
+ same((await (await fetch(url,{headers})).json()).job.id,job.id);
+ ok((await fetch(url.replace('windowDays=1','windowDays=2'),{headers})).status===409,'concurrency limit');
+ const begin=Date.now();ok((await fetch(base+'/api/lottery/dashboard',{signal:AbortSignal.timeout(4000)})).ok,'web responsive while computing');const pingMs=Date.now()-begin;
+ let result;for(let i=0;i<150;i++){const response=await fetch(url+'&job='+job.id,{headers}),body=await response.json();if(response.status!==202){ok(response.ok,body.error||'worker result');result=body.report;break;}await new Promise(resolve=>setTimeout(resolve,1000));}
+ ok(result,'job completed');ok(result.selected.key==='conservative'&&result.configurations.length===1,'fixed configuration');ok(result.meta.evaluation==='historical-replay','honest validation label');ok(result.holdout.liftConfidence95?.method==='circular-block-bootstrap','block inference');
+ console.log('PASS',checks,'total checks; API ping while computing',pingMs+'ms');console.log(JSON.stringify({holdout:result.holdout,version:result.meta.version}));
+} finally {child.kill();await Promise.race([once(child,'exit'),new Promise(resolve=>setTimeout(resolve,5000))]);}

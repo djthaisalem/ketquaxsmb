@@ -19,11 +19,13 @@ let stored = 0;
 try {
   for (let current = from; current <= to;) {
     if (!historyOnly) await refreshVipStrategySnapshots(current);
-    stored += await storeVipResultHistory(current);
+    const count = await storeVipResultHistory(current);
+    stored += count;
+    console.log(count ? `${current}: đã đối chiếu ${count} snapshot.` : `${current}: chưa có snapshot VIP, bỏ qua đối chiếu.`);
     const next = new Date(`${current}T00:00:00Z`);
     next.setUTCDate(next.getUTCDate() + 1);
     current = next.toISOString().slice(0, 10);
-    console.log(`Đã lưu kết quả VIP đến ${current}.`);
+
   }
   console.log(`Hoàn tất: ${stored} bản ghi kết quả VIP từ ${from} đến ${to}.`);
 } finally {

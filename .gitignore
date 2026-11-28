@@ -22,3 +22,11 @@ Thumbs.db
 # Local CodeGraph development index/tooling (never deploy or commit)
 codegraph-main/
 .codegraph/
+
+# Per-application Windows Node runtime and deployment backups
+.runtime/
+.deploy-backups/
+
+# Local data exports, deployment archives and generated research output
+.deploy-artifacts/
+lottery-crawl-master/reports/

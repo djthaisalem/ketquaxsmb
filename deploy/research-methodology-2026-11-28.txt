@@ -1,0 +1,27 @@
+NGHIÊN CỨU BACKTEST NỘI BỘ — 28/11/2026
+
+Nguồn gốc:
+1. Hyndman & Athanasopoulos, Forecasting: Principles and Practice, time series cross-validation:
+https://otexts.com/fpp3/toolbox.html#time-series-cross-validation
+Áp dụng: giữ thứ tự thời gian, mỗi mục tiêu chỉ dùng thông tin có trước mục tiêu. Không xáo trộn train/test.
+2. arch / Kevin Sheppard, Time-series Bootstraps:
+https://arch.readthedocs.io/en/stable/bootstrap/timeseries-bootstraps.html
+Áp dụng: circular block bootstrap; khối cố định 7 ngày đã khai báo, 1200 lượt lấy mẫu, thay bootstrap từng ngày độc lập. Đây chưa phải ước lượng tối ưu độ dài khối và không khẳng định chuỗi dừng.
+3. Bailey et al., The Probability of Backtest Overfitting:
+https://www.davidhbailey.com/dhbpapers/backtest-prob.pdf
+Áp dụng: giảm số cấu hình thử, cố định Salem Bảo thủ, không gọi 30% cuối đã xem là kiểm định độc lập. Bonferroni trong ba khung đã khai báo của mỗi phương pháp chỉ là bảo vệ một phần; chưa triển khai PBO/CSCV và chưa sửa hết ảnh hưởng việc chọn phương pháp trong quá khứ.
+
+Thay đổi:
+- Tạm dừng API chạy Balanced/Prequential/Ensemble/công thức tài liệu, giữ source và báo cáo cũ.
+- Gộp lô gan/lô rơi thành một bảng đối chứng, không hiển thị như mô hình đã đạt.
+- Hot14 sửa dự báo bỏ kỳ gần nhất, chặn dữ liệu sau ngày chốt và chỉ chấm kỳ đủ 27 kết quả.
+- Nền nhiều ngày của Hot14 dùng số lô khác nhau trong hợp các kỳ thực tế cho cùng một cặp cố định; không nhân xác suất độc lập của từng ngày.
+- Khoảng tin cậy chênh lệch Hot14 và tỷ số Salem dùng bootstrap khối; điều chỉnh đồng thời ba khung.
+- Chỉ coi là ứng viên replay, không tự đưa vào VIP và không hứa tăng tỷ lệ trúng.
+- Lô rơi dùng cùng thứ tự số tăng dần trong bộ đối chứng và Ensemble đã lưu trữ.
+- Salem chỉ tính một cấu hình trong worker; giới hạn một job đồng thời và tối đa 370 ngày/lượt.
+
+Giới hạn:
+- Năm 2026 đã được dùng để rà soát/chọn hướng phát triển; không phải tập chưa từng xem.
+- Cần nhật ký dự báo append-only theo version/cutoff và dữ liệu mới trước khi kết luận forward-test. Chưa có nhật ký đó trong bản sửa này.
+- Các thay đổi chỉ nhằm làm phép kiểm định trung thực, tiết kiệm tài nguyên; không chứng minh xổ số có thể dự báo tốt hơn ngẫu nhiên.

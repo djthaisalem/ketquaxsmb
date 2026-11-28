@@ -21,6 +21,10 @@ try {
   await client.query(await readFile(new URL('../sql/009_payment_drafts.sql', import.meta.url), 'utf8'));
   await client.query(await readFile(new URL('../sql/010_vip_result_history.sql', import.meta.url), 'utf8'));
   await client.query(await readFile(new URL('../sql/011_internal_backtests.sql', import.meta.url), 'utf8'));
+  await client.query(await readFile(new URL('../sql/012_payment_security.sql', import.meta.url), 'utf8'));
+  await client.query(await readFile(new URL('../sql/013_vip_packages.sql', import.meta.url), 'utf8'));
+  await client.query(await readFile(new URL('../sql/014_vip_package_entitlements.sql', import.meta.url), 'utf8'));
+  await client.query(await readFile(new URL('../sql/015_test_memberships.sql', import.meta.url), 'utf8'));
   console.log('Đã tạo schema PostgreSQL.');
 } finally {
   await client.end();

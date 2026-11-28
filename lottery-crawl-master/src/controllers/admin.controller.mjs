@@ -1,11 +1,13 @@
+import { getResearchJob, startSalemJob } from '../research-jobs.mjs';
 import crypto from 'node:crypto';
 import pool from '../db.mjs';
+import { isPositiveId, paymentError } from '../payment-validation.mjs';
 import { invalidateMemberSessions } from './membership.controller.mjs';
 import { allowLoginAttempt, clearLoginFailures, recordLoginFailure } from '../auth-security.mjs';
 import { saveTelegramSettings, telegramSettings } from '../telegram.mjs';
-import { getInternalBacktest, getReferenceFormulaBacktest, refreshInternalBacktest, refreshReferenceFormulaBacktest } from '../internal-backtest.mjs';
-import { getBalancedDistinctJob, startBalancedDistinctJob } from '../balanced-distinct-jobs.mjs';
-import { refreshHomepageForecasts, refreshHomepageStatistics } from './dashboard.controller.mjs';
+import { getInternalBacktest, refreshInternalBacktest } from '../internal-backtest.mjs';
+import { refreshHomepageForecasts, refreshHomepageStatistics, vip2ResearchStrategy } from './dashboard.controller.mjs';
+import { calculateHot14Backtest } from '../hot14-backtest.mjs';
 import { runCrawl } from './crawl.controller.mjs';
 import { todayVietnam } from '../daily-crawler.mjs';
 import { storeVipResultHistory } from '../vip-result-history.mjs';
@@ -14,11 +16,11 @@ import { fileURLToPath } from 'node:url';
 
 const sessions = new Map();
 const adminUsername = process.env.ADMIN_USERNAME || 'admin';
-const adminPassword = process.env.ADMIN_PASSWORD || 'Allin@8888';
+const adminPassword = process.env.ADMIN_PASSWORD;
 const vipSnapshotWorkerPath = fileURLToPath(new URL('../vip-snapshot-worker.mjs', import.meta.url));
 const internalBacktestWorkerPath = fileURLToPath(new URL('../internal-backtest-worker.mjs', import.meta.url));
 
-const safeUser = (row) => ({
+const safeUser = ({ password_hash, ...row }) => ({
   ...row,
   id: Number(row.id),
   membership_plan_id: row.membership_plan_id ? Number(row.membership_plan_id) : null,
@@ -42,13 +44,15 @@ const queueWorker = (workerPath, args = []) => {
   const worker = spawn(process.execPath, [workerPath, ...args], {
     detached: true,
     env: process.env,
-    stdio: 'ignore',
+    stdio: ['ignore', 'inherit', 'inherit'],
     windowsHide: true,
   });
+  worker.on('error', (error) => console.error('Worker startup failed:', error.message));
   worker.unref();
 };
 
 export const login = (req, res) => {
+  if (!adminPassword) return res.status(503).json({ error: 'Chưa cấu hình ADMIN_PASSWORD trên máy chủ.' });
   if (!allowLoginAttempt('admin', req, res)) return;
   const { username, password } = req.body || {};
   if (username !== adminUsername || password !== adminPassword) {
@@ -106,16 +110,18 @@ export const crawlNow = async (req, res, next) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) {
       return res.status(400).json({ error: 'Ngày crawl không hợp lệ.' });
     }
+
     const result = await runCrawl(requestedDate);
     if (result.successfulDays < 1) {
       return res.status(422).json({ error: 'Chưa lấy được kết quả cho ngày đã chọn. Hãy thử lại khi nguồn đã công bố kết quả.', result });
     }
+
     await refreshHomepageForecasts([-2, -1, 0, 1].map((offset) => addDays(requestedDate, offset)));
     await refreshHomepageStatistics();
     await Promise.all([-2, -1, 0].map((offset) => storeVipResultHistory(addDays(requestedDate, offset))));
     queueWorker(internalBacktestWorkerPath);
     queueWorker(vipSnapshotWorkerPath, [addDays(requestedDate, 1)]);
-    void refreshReferenceFormulaBacktest().catch((error) => console.error(`Reference backtest refresh failed: ${error.message}`));
+
     return res.json({
       ok: true,
       date: requestedDate,
@@ -176,20 +182,48 @@ export const listNotifications = async (_req, res, next) => {
 };
 
 export const updatePaymentRequest = async (req, res, next) => {
-  const status = String(req.body?.status || '');
-  if (!['approved', 'rejected'].includes(status)) return res.status(400).json({ error: 'Trạng thái thanh toán không hợp lệ.' });
-  const client = await pool.connect();
+  const status = req.body?.status;
+  if (!isPositiveId(req.params.id) || !['approved', 'rejected'].includes(status)) {
+    return res.status(400).json({ error: 'Yêu cầu hoặc trạng thái thanh toán không hợp lệ.' });
+  }
+  let client;
   try {
+    client = await pool.connect();
     await client.query('BEGIN');
-    const request = await client.query('SELECT id, member_id, plan_id, status FROM payment_requests WHERE id = $1 FOR UPDATE', [req.params.id]);
-    if (!request.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Không tìm thấy yêu cầu thanh toán.' }); }
-    if (request.rows[0].status !== 'pending') { await client.query('ROLLBACK'); return res.status(400).json({ error: 'Yêu cầu này đã được xử lý.' }); }
-    await client.query('UPDATE payment_requests SET status = $1, updated_at = NOW() WHERE id = $2', [status, req.params.id]);
-    if (status === 'approved') await client.query('UPDATE cms_users SET membership_plan_id = $1, pending_membership_plan_id = NULL, updated_at = NOW() WHERE id = $2', [request.rows[0].plan_id, request.rows[0].member_id]);
-    else await client.query('UPDATE cms_users SET pending_membership_plan_id = NULL, updated_at = NOW() WHERE id = $1', [request.rows[0].member_id]);
+    const identity = await client.query('SELECT member_id FROM payment_requests WHERE id = $1', [req.params.id]);
+    if (!identity.rowCount) throw paymentError(404, 'Không tìm thấy yêu cầu thanh toán.');
+    const memberId = identity.rows[0].member_id;
+    const member = await client.query('SELECT id, status FROM cms_users WHERE id = $1 FOR UPDATE', [memberId]);
+    if (!member.rowCount) throw paymentError(404, 'Tài khoản không còn tồn tại.');
+    const request = await client.query('SELECT id, member_id, plan_id, status, plan_duration_days, plan_duration_months FROM payment_requests WHERE id = $1 FOR UPDATE', [req.params.id]);
+    if (!request.rowCount) throw paymentError(404, 'Không tìm thấy yêu cầu thanh toán.');
+    const payment = request.rows[0];
+    if (payment.status === status) {
+      await client.query('COMMIT');
+      return res.json({ ok: true, status });
+    }
+    if (payment.status !== 'pending') throw paymentError(409, 'Yêu cầu này đã được xử lý hoặc chưa được gửi đối soát.');
+    if (status === 'approved') {
+      if (member.rows[0].status !== 'active') throw paymentError(409, 'Không thể cấp gói cho tài khoản đang bị khóa.');
+      const plan = await client.query("SELECT id FROM membership_plans WHERE id = $1 AND status = 'active' FOR SHARE", [payment.plan_id]);
+      if (!plan.rowCount) throw paymentError(409, 'Gói này không còn hoạt động.');
+      await client.query(`UPDATE cms_users SET
+        membership_expires_at = (CASE WHEN membership_plan_id = $1 AND membership_expires_at > NOW()
+          THEN membership_expires_at ELSE NOW() END) + CASE WHEN $4::integer IS NOT NULL THEN make_interval(months => $4::integer) ELSE $2 * INTERVAL '1 day' END,
+        membership_plan_id = $1, updated_at = NOW() WHERE id = $3`,
+      [payment.plan_id, payment.plan_duration_days, memberId, payment.plan_duration_months]);
+    }
+    await client.query('UPDATE payment_requests SET status = $1, reviewed_by = $2, reviewed_at = NOW(), updated_at = NOW() WHERE id = $3', [status, req.admin.username, payment.id]);
+    await client.query(`UPDATE cms_users SET pending_membership_plan_id =
+      (SELECT plan_id FROM payment_requests WHERE member_id = $1 AND status = 'pending' ORDER BY created_at DESC, id DESC LIMIT 1),
+      updated_at = NOW() WHERE id = $1`, [memberId]);
     await client.query('COMMIT');
-    return res.json({ ok: true });
-  } catch (error) { await client.query('ROLLBACK'); return next(error); } finally { client.release(); }
+    return res.json({ ok: true, status });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK').catch(() => {});
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    return next(error);
+  } finally { client?.release(); }
 };
 
 export const updateTelegram = async (req, res, next) => {
@@ -199,7 +233,7 @@ export const updateTelegram = async (req, res, next) => {
 
 export const listUsers = async (_req, res, next) => {
   try {
-    const result = await pool.query(`SELECT u.id, u.username, u.full_name, u.role, u.status, u.membership_plan_id, u.created_at,
+    const result = await pool.query(`SELECT u.id, u.username, u.full_name, u.role, u.status, u.membership_plan_id, u.membership_expires_at, u.created_at,
       p.name AS membership_plan_name FROM cms_users u LEFT JOIN membership_plans p ON p.id = u.membership_plan_id ORDER BY u.created_at DESC`);
     return res.json({ users: result.rows.map(safeUser) });
   } catch (error) { return next(error); }
@@ -211,7 +245,14 @@ export const createUser = async (req, res, next) => {
     if (!/^[a-zA-Z0-9_.-]{3,40}$/.test(username || '') || !['admin', 'member'].includes(role) || !['active', 'inactive'].includes(status)) {
       return res.status(400).json({ error: 'Thông tin user chưa hợp lệ.' });
     }
-    const result = await pool.query('INSERT INTO cms_users (username, full_name, role, status, membership_plan_id) VALUES ($1, $2, $3, $4, $5) RETURNING *', [username, fullName.trim() || null, role, status, membershipPlanId || null]);
+    if (membershipPlanId !== null && !isPositiveId(membershipPlanId)) return res.status(400).json({ error: 'Gói thành viên không hợp lệ.' });
+    if (membershipPlanId !== null) {
+      const allowed = await pool.query("SELECT 1 FROM membership_plans WHERE id=$1 AND status='active' AND purchase_state='available' AND price>0", [membershipPlanId]);
+      if (!allowed.rowCount) return res.status(400).json({ error: 'Gói chưa mở bán hoặc không phải gói trả phí.' });
+    }
+    const result = await pool.query(`INSERT INTO cms_users (username, full_name, role, status, membership_plan_id, membership_expires_at)
+      VALUES ($1, $2, $3, $4, $5, (SELECT NOW() + CASE WHEN duration_months IS NOT NULL THEN make_interval(months => duration_months) ELSE duration_days * INTERVAL '1 day' END FROM membership_plans WHERE id = $5)) RETURNING *`,
+    [username, fullName.trim() || null, role, status, membershipPlanId]);
     return res.status(201).json({ user: safeUser(result.rows[0]) });
   } catch (error) {
     if (error.code === '23505') return res.status(409).json({ error: 'Tên user đã tồn tại.' });
@@ -223,7 +264,17 @@ export const updateUser = async (req, res, next) => {
   try {
     const { role, status, membershipPlanId = null } = req.body || {};
     if (!['admin', 'member'].includes(role) || !['active', 'inactive'].includes(status)) return res.status(400).json({ error: 'Dữ liệu cập nhật chưa hợp lệ.' });
-    const result = await pool.query('UPDATE cms_users SET role = $1, status = $2, membership_plan_id = $3, updated_at = NOW() WHERE id = $4 RETURNING *', [role, status, membershipPlanId || null, req.params.id]);
+    if (!isPositiveId(req.params.id) || (membershipPlanId !== null && !isPositiveId(membershipPlanId))) return res.status(400).json({ error: 'Tài khoản hoặc gói không hợp lệ.' });
+    if (membershipPlanId !== null) {
+      const allowed = await pool.query("SELECT 1 FROM membership_plans WHERE id=$1 AND status='active' AND purchase_state='available' AND price>0", [membershipPlanId]);
+      if (!allowed.rowCount) return res.status(400).json({ error: 'Gói chưa mở bán hoặc không phải gói trả phí.' });
+    }
+    const result = await pool.query(`UPDATE cms_users SET role = $1, status = $2,
+      membership_expires_at = CASE WHEN $3::bigint IS NULL THEN NULL
+        WHEN membership_plan_id IS DISTINCT FROM $3::bigint THEN
+          (SELECT NOW() + CASE WHEN duration_months IS NOT NULL THEN make_interval(months => duration_months) ELSE duration_days * INTERVAL '1 day' END FROM membership_plans WHERE id = $3)
+        ELSE membership_expires_at END,
+      membership_plan_id = $3, updated_at = NOW() WHERE id = $4 RETURNING *`, [role, status, membershipPlanId, req.params.id]);
     if (!result.rowCount) return res.status(404).json({ error: 'Không tìm thấy user.' });
     if (status === 'inactive') invalidateMemberSessions(req.params.id);
     return res.json({ user: safeUser(result.rows[0]) });
@@ -243,7 +294,7 @@ export const deleteUser = async (req, res, next) => {
 
 export const listPlans = async (_req, res, next) => {
   try {
-    const result = await pool.query('SELECT * FROM membership_plans ORDER BY price ASC, id ASC');
+    const result = await pool.query("SELECT * FROM membership_plans WHERE plan_key IS NOT NULL OR lower(name) NOT IN ('gói tháng','gói quý','gói năm','gói vip năm','vip năm') ORDER BY price ASC, id ASC");
     return res.json({ plans: result.rows.map(asPlan) });
   } catch (error) { return next(error); }
 };
@@ -362,7 +413,7 @@ export const listVipResults = async (req, res, next) => {
 
 export const getResearchBacktest = async (_req, res, next) => {
   try {
-    return res.json({ report: await getInternalBacktest(), referenceReport: await getReferenceFormulaBacktest() });
+    return res.json({ report: await getInternalBacktest() });
   } catch (error) { return next(error); }
 };
 
@@ -372,25 +423,55 @@ export const refreshResearchBacktest = async (_req, res, next) => {
   } catch (error) { return next(error); }
 };
 
-export const refreshReferenceResearchBacktest = async (_req, res, next) => {
+export const refreshReferenceResearchBacktest = (_req,res) => res.status(410).json({ error: 'Phương pháp đã tạm dừng sau rà soát. Báo cáo cũ được giữ lại; không khởi chạy nghiên cứu mới.' });
+
+export const runBalancedDistinctResearch = (_req,res) => res.status(410).json({ error: 'Phương pháp đã tạm dừng sau rà soát. Báo cáo cũ được giữ lại; không khởi chạy nghiên cứu mới.' });
+
+export const getBalancedDistinctResearchJob = (_req,res) => res.status(410).json({ error: 'Phương pháp đã tạm dừng sau rà soát. Báo cáo cũ được giữ lại; không khởi chạy nghiên cứu mới.' });
+
+export const getVip2ResearchStrategy = async (req, res, next) => {
   try {
-    return res.json({ report: await refreshReferenceFormulaBacktest() });
+    const date = String(req.query.date || '');
+    const window = Number(req.query.window || 1);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Ngày nguồn không hợp lệ.' });
+    if (![1, 2, 3].includes(window)) return res.status(400).json({ error: 'Khung VIP 2 chỉ nhận 1, 2 hoặc 3 ngày.' });
+    return res.json({ report: await vip2ResearchStrategy({ sourceDate: date, window }) });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    return next(error);
+  }
+};
+
+export const getPrequentialVipResearch = (_req,res) => res.status(410).json({ error: 'Phương pháp đã tạm dừng sau rà soát. Báo cáo cũ được giữ lại; không khởi chạy nghiên cứu mới.' });
+
+export const getHot14Backtest = async (req, res, next) => {
+  try {
+    const from = String(req.query.from || '2024-01-01');
+    const to = String(req.query.to || currentDate());
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) {
+      return res.status(400).json({ error: 'Khoảng ngày backtest không hợp lệ.' });
+    }
+    if (from < '2005-01-01') return res.status(400).json({ error: 'Dữ liệu chỉ có từ 01/01/2005.' });
+    return res.json({ report: await calculateHot14Backtest({ from, to }) });
   } catch (error) { return next(error); }
 };
 
-export const runBalancedDistinctResearch = async (req, res, next) => {
+export const getSalemWalkForward = async (req,res,next) => {
   try {
-    const from = String(req.body?.from || '');
-    const to = String(req.body?.to || '');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) return res.status(400).json({ error: 'Khoảng ngày backtest không hợp lệ.' });
-    return res.status(202).json({ job: startBalancedDistinctJob(from, to) });
-  } catch (error) { return next(error); }
+    if(req.query.job) {
+      const job=getResearchJob(String(req.query.job));
+      if(!job)return res.status(404).json({error:'Lượt nghiên cứu không còn lưu. Vui lòng chạy lại.'});
+      if(job.status==='error')return res.status(500).json({error:job.error});
+      if(job.status==='complete')return res.json({report:job.report});
+      return res.status(202).json({job:{id:job.id,status:job.status},message:'Đang tính nghiên cứu trong tiến trình nền.'});
+    }
+    const from=String(req.query.from||'2026-01-01'),to=String(req.query.to||currentDate()),windowDays=Number(req.query.windowDays||1);
+    const valid=value=>/^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10)===value;
+    if(!valid(from)||!valid(to)||from>to||![1,2,3].includes(windowDays))return res.status(400).json({error:'Khoảng ngày hoặc khung Salem không hợp lệ.'});
+    if(from<'2005-01-01'||to>currentDate()||(Date.parse(to)-Date.parse(from))/86400000>369)return res.status(400).json({error:'Mỗi lượt Salem tối đa 370 ngày và không nhận ngày tương lai.'});
+    const job=startSalemJob({from,to,windowDays});
+    return res.status(202).json({job:{id:job.id,status:job.status},message:'Đang tính Salem trong tiến trình nền; website vẫn hoạt động.'});
+  } catch(error) {if(error.status)return res.status(error.status).json({error:error.message});return next(error);}
 };
 
-export const getBalancedDistinctResearchJob = async (req, res, next) => {
-  try {
-    const job = getBalancedDistinctJob(req.params.id);
-    if (!job) return res.status(404).json({ error: 'Không tìm thấy tiến trình backtest.' });
-    return res.json({ job });
-  } catch (error) { return next(error); }
-};
+export const getEnsembleWalkForward = (_req,res) => res.status(410).json({ error: 'Phương pháp đã tạm dừng sau rà soát. Báo cáo cũ được giữ lại; không khởi chạy nghiên cứu mới.' });
