@@ -1,29 +1,5 @@
 [
   {
-    "path": "lottery-crawl-master/.gitignore",
-    "sha256": "ca7cb69da32c10f6cecb8cd08aa9ec371af59cfd373e646b4666206bb4f18216",
-    "before": null,
-    "allowedBefore": [
-      "ca7cb69da32c10f6cecb8cd08aa9ec371af59cfd373e646b4666206bb4f18216"
-    ]
-  },
-  {
-    "path": "lottery-crawl-master/README.md",
-    "sha256": "5278ecae3ccbc31d91cce052eb4459ddf1b5f11fa1403c6c8abe466a7ada2e89",
-    "before": null,
-    "allowedBefore": [
-      "5278ecae3ccbc31d91cce052eb4459ddf1b5f11fa1403c6c8abe466a7ada2e89"
-    ]
-  },
-  {
-    "path": "lottery-crawl-master/run-local-web.bat",
-    "sha256": "2c593b7eb69616f0a5eb79e84db28c285ad6012da783d33859e1e567aab3f2c7",
-    "before": null,
-    "allowedBefore": [
-      "2c593b7eb69616f0a5eb79e84db28c285ad6012da783d33859e1e567aab3f2c7"
-    ]
-  },
-  {
     "path": "lottery-crawl-master/scripts/test-payment-security.mjs",
     "sha256": "13954dc80f2a29614724bed91d2fbfc1a790e1de308d0cd3ee763404cb3b4a04",
     "before": "02270e290aa59238a6167dc4f33d60fab836e4c54f85cd55321877da1658553e",
@@ -142,31 +118,6 @@
     "allowedBefore": [
       "1ddc338648514df5c17246900594ebb91aa6895f33637261c4b529941af44db6",
       "f192ecc979e6dfb5d7394a6af31d7327470c6e81c5db337722ac7f6e51b20649"
-    ]
-  },
-  {
-    "path": "lottery-frontend-master/.gitattributes",
-    "sha256": "bb9705b1537f618b42f1fbdb62dfe8a0a7e763c0829351230be272616af5c2df",
-    "before": null,
-    "allowedBefore": [
-      "1a1dbe176bc233b499d35a57db7513f2941c99ab9759f177830c9149be99005b",
-      "bb9705b1537f618b42f1fbdb62dfe8a0a7e763c0829351230be272616af5c2df"
-    ]
-  },
-  {
-    "path": "lottery-frontend-master/.gitignore",
-    "sha256": "efdb74268d9747dffb26eb88b78533d64caaee7391f96a558c84d47372ce777a",
-    "before": null,
-    "allowedBefore": [
-      "efdb74268d9747dffb26eb88b78533d64caaee7391f96a558c84d47372ce777a"
-    ]
-  },
-  {
-    "path": "lottery-frontend-master/README.md",
-    "sha256": "70eafbc7a5fd466aa3213b5a7e1b2a41383cbe5d4e6fc5f4582efc58bdb509d1",
-    "before": null,
-    "allowedBefore": [
-      "70eafbc7a5fd466aa3213b5a7e1b2a41383cbe5d4e6fc5f4582efc58bdb509d1"
     ]
   },
   {
