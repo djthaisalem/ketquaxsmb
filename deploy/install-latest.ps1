@@ -31,8 +31,8 @@ foreach($entry in $manifest){
 $workers=@(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object {$_.CommandLine -and $_.CommandLine.IndexOf($ProjectRoot,[StringComparison]::OrdinalIgnoreCase) -ge 0 -and $_.CommandLine -match 'worker\.mjs'})
 if($workers.Count){throw 'A calculation worker is running. Wait for completion and rerun.'}
 $stamp=Get-Date -Format 'yyyyMMdd-HHmmss-fff'
-$stage=Join-Path $ProjectRoot ('.runtime\cumulative-v8-'+$stamp)
-$backup=Join-Path $ProjectRoot ('.deploy-backups\cumulative-v8-'+$stamp)
+$stage=Join-Path $ProjectRoot ('.runtime\cumulative-v9-'+$stamp)
+$backup=Join-Path $ProjectRoot ('.deploy-backups\cumulative-v9-'+$stamp)
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 foreach($name in @('src','public','package.json','package-lock.json','index.html','vite.config.mjs')){Copy-Item -LiteralPath (Join-Path $frontend $name) -Destination (Join-Path $stage $name) -Recurse}
 foreach($file in @(Get-ChildItem -LiteralPath $frontend -File -Force | Where-Object {$_.Name -match '^\.env($|\.)'})){Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $stage $file.Name)}
@@ -67,6 +67,10 @@ try {
  $stopped=$true
  $workers=@(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object {$_.CommandLine -and $_.CommandLine.IndexOf($ProjectRoot,[StringComparison]::OrdinalIgnoreCase) -ge 0 -and $_.CommandLine -match 'worker\.mjs'})
  if($workers.Count){throw 'A worker started during staging; wait for it to finish'}
+ & $node (Join-Path $PSScriptRoot 'prepare-apipay-schema.mjs') backup $backend (Join-Path $backup 'database-before.dump')
+ if($LASTEXITCODE -ne 0){throw 'Database backup failed; update cancelled'}
+ & $node (Join-Path $PSScriptRoot 'prepare-apipay-schema.mjs') migrate $backend
+ if($LASTEXITCODE -ne 0){throw 'APIpay schema migration failed; update cancelled'}
  $copied=$true
  foreach($entry in $manifest){
   $target=Join-Path $ProjectRoot $entry.path
@@ -96,7 +100,7 @@ try {
  }
  & $pm2 save
  if($LASTEXITCODE -ne 0){throw 'PM2 save failed'}
- Write-Host "SUCCESS: all cumulative fixes updated. No database migrations, package prices or .env changed. Backup: $backup" -ForegroundColor Green
+ Write-Host "SUCCESS: all cumulative fixes updated. APIpay schema ready; package prices, accounts and .env retained. Backup: $backup" -ForegroundColor Green
 } catch {
  $message=$_.Exception.Message
  if($copied){
@@ -113,5 +117,5 @@ try {
   Move-Item -LiteralPath (Join-Path $backup 'build') -Destination $liveBuild
  }
  if($stopped){& $pm2 restart ketquaxsmb | Out-Null}
- throw "Cumulative patch failed; rollback attempted. Backup: $backup. Error: $message"
+ throw "Cumulative patch failed; source/build rollback attempted; additive APIpay schema may remain. Backup: $backup. Error: $message"
 }

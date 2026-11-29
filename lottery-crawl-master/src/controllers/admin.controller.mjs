@@ -173,10 +173,14 @@ export const updatePaymentSettings = async (req, res, next) => {
 
 export const listNotifications = async (_req, res, next) => {
   try {
-    const requests = await pool.query(`SELECT r.id, r.transaction_code, r.payment_method, r.amount, r.status, r.created_at, r.updated_at,
+    const hasApipay = (await pool.query("SELECT to_regclass('apipay_orders') IS NOT NULL AS ready")).rows[0].ready;
+    const requests = await pool.query(`SELECT r.id, r.transaction_code, r.payment_method, r.amount, r.status, r.created_at, r.updated_at, r.reviewed_by, r.reviewed_at,
+      ${hasApipay ? 'o.sandbox AS apipay_sandbox, o.provider_id AS apipay_provider_id, o.content AS apipay_content' : 'NULL::boolean AS apipay_sandbox, NULL::text AS apipay_provider_id, NULL::text AS apipay_content'},
       u.username, u.email, p.name AS plan_name
-      FROM payment_requests r JOIN cms_users u ON u.id = r.member_id JOIN membership_plans p ON p.id = r.plan_id WHERE r.status <> 'draft'
-      ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END, r.created_at DESC LIMIT 50`);
+      FROM payment_requests r JOIN cms_users u ON u.id = r.member_id JOIN membership_plans p ON p.id = r.plan_id
+      ${hasApipay ? 'LEFT JOIN apipay_orders o ON o.payment_request_id=r.id' : ''}
+      WHERE r.status <> 'draft' OR r.payment_method='apipay'
+      ORDER BY CASE WHEN r.status='pending' OR (r.status='draft' AND r.payment_method='apipay') THEN 0 ELSE 1 END, r.created_at DESC LIMIT 50`);
     return res.json({ requests: requests.rows.map((row) => ({ ...row, id: Number(row.id), amount: Number(row.amount) })), telegram: telegramSettings() });
   } catch (error) { return next(error); }
 };
@@ -195,14 +199,19 @@ export const updatePaymentRequest = async (req, res, next) => {
     const memberId = identity.rows[0].member_id;
     const member = await client.query('SELECT id, status FROM cms_users WHERE id = $1 FOR UPDATE', [memberId]);
     if (!member.rowCount) throw paymentError(404, 'Tài khoản không còn tồn tại.');
-    const request = await client.query('SELECT id, member_id, plan_id, status, plan_duration_days, plan_duration_months FROM payment_requests WHERE id = $1 FOR UPDATE', [req.params.id]);
+    const request = await client.query('SELECT id, member_id, plan_id, status, payment_method, plan_duration_days, plan_duration_months FROM payment_requests WHERE id = $1 FOR UPDATE', [req.params.id]);
     if (!request.rowCount) throw paymentError(404, 'Không tìm thấy yêu cầu thanh toán.');
     const payment = request.rows[0];
+    const isApipay = payment.payment_method === 'apipay';
+    if (isApipay) {
+      const order = (await client.query('SELECT sandbox FROM apipay_orders WHERE payment_request_id=$1 FOR UPDATE', [payment.id])).rows[0];
+      if (!order || order.sandbox !== false) throw paymentError(409, 'Không duyệt gói thật cho đơn APIpay sandbox hoặc đơn thiếu thông tin đối soát.');
+    }
     if (payment.status === status) {
       await client.query('COMMIT');
       return res.json({ ok: true, status });
     }
-    if (payment.status !== 'pending') throw paymentError(409, 'Yêu cầu này đã được xử lý hoặc chưa được gửi đối soát.');
+    if (payment.status !== 'pending' && !(isApipay && payment.status === 'draft')) throw paymentError(409, 'Yêu cầu này đã được xử lý hoặc chưa được gửi đối soát.');
     if (status === 'approved') {
       if (member.rows[0].status !== 'active') throw paymentError(409, 'Không thể cấp gói cho tài khoản đang bị khóa.');
       const plan = await client.query("SELECT id FROM membership_plans WHERE id = $1 AND status = 'active' FOR SHARE", [payment.plan_id]);

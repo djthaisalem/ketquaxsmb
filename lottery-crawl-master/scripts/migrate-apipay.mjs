@@ -1,0 +1,6 @@
+import { readFile } from 'node:fs/promises';
+import pool from '../src/db.mjs';
+try {
+  await pool.query(await readFile(new URL('../sql/017_apipay.sql', import.meta.url), 'utf8'));
+  console.log('APIpay schema ready. Gateway remains disabled unless configured.');
+} finally { await pool.end(); }

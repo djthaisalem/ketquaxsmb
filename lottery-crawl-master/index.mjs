@@ -1,3 +1,6 @@
+import pool from './src/db.mjs';
+import { createApipayHandlers } from './src/apipay.mjs';
+import { notifyTelegram } from './src/telegram.mjs';
 import { readFileSync } from 'node:fs';
 import { frontendSeo } from './src/frontend-seo.mjs';
 /*
@@ -38,6 +41,8 @@ app.disable('x-powered-by');
 
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim()) : false }));
+const apipay = createApipayHandlers({ pool, notify: notifyTelegram });
+app.post('/api/lottery/payments/apipay/webhook', express.raw({ type: '*/*', limit: '64kb' }), apipay.webhook);
 app.use(json());
 app.use(express.static(frontendBuildPath, { index: false }));
 

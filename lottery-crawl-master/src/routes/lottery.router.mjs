@@ -1,3 +1,5 @@
+import pool from '../db.mjs';
+import { createApipayHandlers } from '../apipay.mjs';
 import {homepageHighlights} from '../controllers/homepage-highlights.mjs';
 import { memberStatistics } from '../controllers/membership-statistics.mjs';
 import { Router } from 'express';
@@ -38,6 +40,9 @@ lotteryRoutes.post('/member/trial', authenticate, startTrial);
 lotteryRoutes.put('/member/email', authenticate, updateMemberEmail);
 lotteryRoutes.put('/member/password', authenticate, updateMemberPassword);
 lotteryRoutes.post('/member/plan-request', authenticate, requestPlan);
+const apipay = createApipayHandlers({ pool });
+lotteryRoutes.post('/member/apipay/checkout', authenticate, apipay.checkout);
+lotteryRoutes.get('/member/apipay/orders/:id', authenticate, apipay.status);
 lotteryRoutes.post('/member/payment-requests/:id/submit', authenticate, submitPaymentRequest);
 lotteryRoutes.get('/member/vip-trial-results', authenticate, requireVip, vipTrialResults);
 lotteryRoutes.get('/member/statistics', authenticate, requireVip, memberStatistics);

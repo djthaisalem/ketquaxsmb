@@ -20,3 +20,18 @@ export async function statisticBounds(client,member,key) {
     (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text AS to`,[selected.days,selected.months])).rows[0];
   return {...bounds,...selected};
 }
+
+export async function vipHistoryBounds(client, member, key, from, to) {
+  const allowed = await statisticBounds(client, member, key);
+  const valid = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+  const start = from === undefined ? allowed.from : from;
+  const end = to === undefined ? allowed.to : to;
+  if (!valid(start) || !valid(end) || start > end) {
+    throw Object.assign(new Error('Khoảng ngày không hợp lệ. Từ ngày phải trước hoặc bằng đến ngày.'), { status: 400 });
+  }
+  if (start < allowed.from || end > allowed.to) {
+    throw Object.assign(new Error('Khoảng ngày vượt khung thống kê đang chọn hoặc quyền xem của gói.'), { status: 403 });
+  }
+  return { from: start, to: end, min: allowed.from, max: allowed.to };
+}

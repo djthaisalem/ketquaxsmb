@@ -1,4 +1,5 @@
-import { statisticPeriods, statisticBounds } from '../member-statistic-periods.mjs';
+import { apipayConfig } from '../apipay.mjs';
+import { statisticPeriods, statisticBounds, vipHistoryBounds } from '../member-statistic-periods.mjs';
 import { memberIdentity } from '../member-identity.mjs';
 import { renewTestMembership, testMemberships } from '../test-memberships.mjs';
 import crypto from 'node:crypto';
@@ -84,6 +85,7 @@ export const paymentMethods = async (_req, res, next) => {
         bankCode: settings[key].bankCode || '', accountNumber: settings[key].accountNumber || '', accountName: settings[key].accountName || '', transferContent: settings[key].transferContent || 'XSMB {username}',
       } : null,
     }));
+    if (apipayConfig().enabled) methods.push({ key: 'apipay', label: apipayConfig().sandbox ? 'APIpay (thử nghiệm)' : 'Chuyển khoản APIpay', instructions: null });
     return res.json({ methods });
   } catch (error) { return next(error); }
 };
@@ -255,6 +257,7 @@ export const submitPaymentRequest = async (req, res, next) => {
       WHERE r.id = $1 AND r.member_id = $2 FOR UPDATE OF r`, [req.params.id, req.memberId]);
     if (!request.rowCount) throw paymentError(404, 'Không tìm thấy yêu cầu thanh toán.');
     const payment = request.rows[0];
+    if (payment.payment_method === 'apipay') throw paymentError(409, 'Đơn APIpay chỉ được xác nhận qua webhook của cổng thanh toán.');
     if (payment.status === 'pending' || payment.status === 'approved') {
       await client.query('COMMIT');
       return res.json({ ok: true, status: payment.status });
@@ -309,20 +312,20 @@ export const vipHistory = async (_req, res, next) => {
   try {
     const numberSize = String(_req.query.numberSize) === '3' ? 3 : 2;
     const window = ['1', '2', '3'].includes(String(_req.query.window)) ? Number(_req.query.window) : 3;
-    const bounds=await statisticBounds(pool,_req.vipMember,_req.query.period);
+    const bounds=await vipHistoryBounds(pool,_req.vipMember,_req.query.period,_req.query.from,_req.query.to);
     const result = await pool.query(`SELECT target_date::text AS date, vip_mode, number_size, window_size, payload
       FROM vip_result_history
-      WHERE number_size = $1 AND window_size = $2 AND target_date >= $3::date AND target_date <= (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+      WHERE number_size = $1 AND window_size = $2 AND target_date >= $3::date AND target_date <= $4::date
       ORDER BY target_date DESC, vip_mode
-      LIMIT 740`, [numberSize, window, bounds.from]);
+      LIMIT 740`, [numberSize, window, bounds.from, bounds.to]);
     const grouped = new Map();
     result.rows.forEach((row) => {
       if (!grouped.has(row.date)) grouped.set(row.date, { date: row.date, items: [] });
       grouped.get(row.date).items.push({ vipMode: row.vip_mode, numberSize: row.number_size, window: row.window_size, ...row.payload });
     });
     const days = [...grouped.values()];
-    return res.json({ numberSize, window, days });
-  } catch (error) { return next(error); }
+    return res.json({ numberSize, window, bounds, days });
+  } catch (error) { if (error.status) return res.status(error.status).json({ error: error.message }); return next(error); }
 };
 
 export { authenticate };
