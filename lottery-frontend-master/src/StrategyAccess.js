@@ -19,9 +19,13 @@ const formatDateTime = (value) => value ? new Intl.DateTimeFormat('vi-VN', { dat
 export const MemberContext = createContext(null);
 
 async function api(path, token, options = {}) {
-  const response = await fetch(`${API}${path}`, { ...options, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+  const response = await fetch(`${API}${path}`, { ...options, credentials: 'include', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'Không thể xử lý yêu cầu.');
+  if (!response.ok) {
+    const message = data.error || 'Không thể xử lý yêu cầu.';
+    if (token && (response.status === 401 || data.code === 'DEVICE_LIMIT')) window.dispatchEvent(new CustomEvent('member-session-ended', { detail: { token, message } }));
+    throw new Error(message);
+  }
   return data;
 }
 
@@ -35,7 +39,16 @@ export default function StrategyAccess({ children }) {
 
   useEffect(() => {
     if (!token) return;
-    api('/member/account', token).then(({ member: account }) => setMember(account)).catch(() => { localStorage.removeItem(STORAGE_KEY); setToken(''); setMessage('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'); });
+    let cancelled = false;
+    api('/member/account', token).then(({ member: account }) => { if (!cancelled) setMember(account); }).catch(error => { if (!cancelled) { if (localStorage.getItem(STORAGE_KEY) === token) localStorage.removeItem(STORAGE_KEY); setToken(''); setMember(null); setMessage(error.message); } });
+    return () => { cancelled = true; };
+  }, [token]);
+
+  useEffect(() => {
+    const ended = event => { if (event.detail.token !== token) return; if (localStorage.getItem(STORAGE_KEY) === token) localStorage.removeItem(STORAGE_KEY); setToken(''); setMember(null); setMessage(event.detail.message); };
+    const storage = event => { if (event.key === STORAGE_KEY) { setToken(event.newValue || ''); setMember(null); } };
+    window.addEventListener('member-session-ended', ended); window.addEventListener('storage', storage);
+    return () => { window.removeEventListener('member-session-ended', ended); window.removeEventListener('storage', storage); };
   }, [token]);
 
   async function submit(event) {
@@ -84,7 +97,7 @@ function MemberDashboard({ tourOpen, setTourOpen, member, token, setMember, logo
   const trialActive = !paidActive && Boolean(member.trial_active && new Date(member.trial_ends_at).getTime() > clock);
   const vipActive = paidActive || trialActive;
   useEffect(() => { const timer = setInterval(() => setClock(Date.now()), 1000); return () => clearInterval(timer); }, []);
-  useEffect(() => { const refresh = () => api('/member/account', token).then(({member: account}) => setMember(account)).catch(() => {}); const timer = setInterval(refresh, 60000); window.addEventListener('focus', refresh); return () => { clearInterval(timer); window.removeEventListener('focus', refresh); }; }, [token, setMember]);
+  useEffect(() => { const refresh = () => api('/member/account', token).then(({member: account}) => setMember(account)).catch(() => {}); const timer = setInterval(refresh, 15000); window.addEventListener('focus', refresh); return () => { clearInterval(timer); window.removeEventListener('focus', refresh); }; }, [token, setMember]);
   const [notice, setNotice] = useState(() => member.trial_active ? `Đăng ký thành công: bạn được dùng thử toàn bộ chức năng VIP đến ${formatDateTime(member.trial_ends_at)}.` : '');
   const [email, setEmail] = useState(member.email || '');
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '' });

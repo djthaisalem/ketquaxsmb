@@ -1,14 +1,18 @@
+import { readFile, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const base = 'http://127.0.0.1:4000/api/lottery';
 let checks = 0;
+const cookieFile = new URL('../../.runtime/member-history-device.txt', import.meta.url);
+let deviceCookie = await readFile(cookieFile, 'utf8').catch(() => '');
 const check = (condition, message) => { assert.ok(condition, message); checks++; };
 const shift = (date, days) => new Date(Date.parse(date + 'T00:00:00Z') + days * 86400000).toISOString().slice(0, 10);
 for (const username of ['test3ngay','test1tuan','test1thang','test3thang','test6thang','test1nam']) {
-  const login = await fetch(base+'/member/login', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password:process.env.TEST_MEMBER_PASSWORD || 'Allin@8888'})});
+  const login = await fetch(base+'/member/login', {method:'POST',headers:{'Content-Type':'application/json',Cookie:deviceCookie},body:JSON.stringify({username,password:process.env.TEST_MEMBER_PASSWORD || 'Allin@8888'})});
   check(login.ok, username+': login');
   const {token} = await login.json();
+  if (login.headers.get('set-cookie')) { deviceCookie=login.headers.get('set-cookie').split(';')[0]; await writeFile(cookieFile,deviceCookie,{mode:0o600}); }
   const request = async params => {
-    const response = await fetch(base+'/member/vip-history?'+new URLSearchParams(params), {headers:{Authorization:'Bearer '+token}});
+    const response = await fetch(base+'/member/vip-history?'+new URLSearchParams(params), {headers:{Authorization:'Bearer '+token,Cookie:deviceCookie}});
     return {status:response.status,body:await response.json()};
   };
   const normal = await request({numberSize:'2',window:'2'});

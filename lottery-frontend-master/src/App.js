@@ -59,10 +59,12 @@ export default function App() {
 
   async function request(path, options = {}) {
     const token = localStorage.getItem('kequaxsmb-member-token');
-    const response = await fetch(`${API_URL}${path}`, { ...options, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers } });
+    const response = await fetch(`${API_URL}${path}`, { ...options, credentials: 'include', headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers } });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      throw new Error(body.message || body.error || 'Không thể tải dữ liệu.');
+      const message = body.message || body.error || 'Không thể tải dữ liệu.';
+      if (token && (response.status === 401 || body.code === 'DEVICE_LIMIT')) window.dispatchEvent(new CustomEvent('member-session-ended', { detail: { token, message } }));
+      throw new Error(message);
     }
     return response.json();
   }

@@ -40,7 +40,7 @@ app.set('trust proxy', 'loopback');
 app.disable('x-powered-by');
 
 app.use(helmet({ contentSecurityPolicy: false }));
-app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim()) : false }));
+app.use(cors({ credentials: true, origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim()) : false }));
 const apipay = createApipayHandlers({ pool, notify: notifyTelegram });
 app.post('/api/lottery/payments/apipay/webhook', express.raw({ type: '*/*', limit: '64kb' }), apipay.webhook);
 app.use(json());

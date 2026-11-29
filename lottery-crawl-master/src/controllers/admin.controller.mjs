@@ -243,10 +243,25 @@ export const updateTelegram = async (req, res, next) => {
 
 export const listUsers = async (_req, res, next) => {
   try {
-    const result = await pool.query(`SELECT u.id, u.username, u.full_name, u.role, u.status, u.membership_plan_id, u.membership_expires_at, u.created_at,
+    const result = await pool.query(`SELECT u.id, u.username, u.full_name, u.role, u.status, u.membership_plan_id, u.membership_expires_at, u.created_at, u.device_locked_at,u.device_lock_ip,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object('firstIp',d.first_ip,'lastIp',d.last_ip,'userAgent',d.user_agent,'firstSeen',d.first_seen,'lastSeen',d.last_seen) ORDER BY d.last_seen DESC) FROM member_devices d WHERE d.member_id=u.id),'[]'::jsonb) AS devices,
       p.name AS membership_plan_name FROM cms_users u LEFT JOIN membership_plans p ON p.id = u.membership_plan_id ORDER BY u.created_at DESC`);
     return res.json({ users: result.rows.map(safeUser) });
   } catch (error) { return next(error); }
+};
+
+export const unlockMemberDevices = async (req,res,next) => {
+  if (!isPositiveId(req.params.id)) return res.status(400).json({error:'Tài khoản không hợp lệ.'});
+  let client;
+  try {
+    client=await pool.connect();await client.query('BEGIN');
+    const user=await client.query('SELECT id FROM cms_users WHERE id=$1 FOR UPDATE',[req.params.id]);
+    if(!user.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Không tìm thấy tài khoản.'});}
+    await client.query('DELETE FROM member_sessions WHERE member_id=$1',[req.params.id]);
+    await client.query('DELETE FROM member_devices WHERE member_id=$1',[req.params.id]);
+    await client.query('UPDATE cms_users SET device_locked_at=NULL,device_lock_ip=NULL,updated_at=NOW() WHERE id=$1',[req.params.id]);
+    await client.query('COMMIT');return res.json({ok:true});
+  }catch(error){if(client)await client.query('ROLLBACK').catch(()=>{});return next(error);}finally{client?.release();}
 };
 
 export const createUser = async (req, res, next) => {
@@ -286,7 +301,7 @@ export const updateUser = async (req, res, next) => {
         ELSE membership_expires_at END,
       membership_plan_id = $3, updated_at = NOW() WHERE id = $4 RETURNING *`, [role, status, membershipPlanId, req.params.id]);
     if (!result.rowCount) return res.status(404).json({ error: 'Không tìm thấy user.' });
-    if (status === 'inactive') invalidateMemberSessions(req.params.id);
+    if (status === 'inactive') await invalidateMemberSessions(req.params.id);
     return res.json({ user: safeUser(result.rows[0]) });
   } catch (error) { return next(error); }
 };
@@ -297,7 +312,7 @@ export const deleteUser = async (req, res, next) => {
     if (!Number.isInteger(id)) return res.status(400).json({ error: 'User không hợp lệ.' });
     const result = await pool.query("DELETE FROM cms_users WHERE id = $1 AND role = 'member' RETURNING id, username", [id]);
     if (!result.rowCount) return res.status(400).json({ error: 'Chỉ có thể xoá tài khoản member còn tồn tại.' });
-    invalidateMemberSessions(id);
+    await invalidateMemberSessions(id);
     return res.json({ deleted: result.rows[0] });
   } catch (error) { return next(error); }
 };

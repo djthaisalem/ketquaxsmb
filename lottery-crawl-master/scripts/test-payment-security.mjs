@@ -52,6 +52,7 @@ try {
   await db.query(await readFile(new URL('../sql/015_test_memberships.sql', import.meta.url), 'utf8'));
   await db.query(await readFile(new URL('../sql/016_member_identity.sql', import.meta.url), 'utf8'));
   await db.query(await readFile(new URL('../sql/018_plan_discounts.sql', import.meta.url), 'utf8'));
+  await db.query(await readFile(new URL('../sql/019_member_devices.sql', import.meta.url), 'utf8'));
   await db.query(`INSERT INTO api_settings(setting_key,setting_value) VALUES ('payment_gateways',$1)
     ON CONFLICT(setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value`, [JSON.stringify({vietqr:{enabled:true,bankCode:'VCB',accountNumber:'123456789',accountName:'TEST RECEIVER'},momo:{enabled:true}})]);
 
@@ -85,12 +86,19 @@ try {
     await new Promise(resolve => setTimeout(resolve,100));
   }
   check(output.includes('Server is listening'), 'HTTP server ready');
-  async function request(method, route, body, token) {
+  let browserCookie='';
+  const cookiesByToken=new Map();
+  async function request(method, route, body, token, deviceCookie, clientIp) {
+    let cookie=deviceCookie === undefined ? cookiesByToken.get(token) || browserCookie : deviceCookie;
     const response = await fetch(`http://127.0.0.1:${port}/api${route}`, {
-      method, headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+      method, headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(cookie?{Cookie:cookie}:{}),...(clientIp?{'X-Forwarded-For':clientIp}:{})},
       ...(body === undefined ? {} : {body:JSON.stringify(body)}),
     });
-    return {status:response.status,body:await response.json()};
+    const setCookie=response.headers.get('set-cookie');
+    if(setCookie){cookie=setCookie.split(';')[0];if(deviceCookie===undefined)browserCookie=cookie;}
+    const data=await response.json();
+    if(data.token)cookiesByToken.set(data.token,cookie);
+    return {status:response.status,body:data,cookie};
   }
   const adminLogin = await request('POST','/admin/login',{username:'payment-test-admin',password:adminPassword});
   check(adminLogin.status===200,'Admin authentication');
@@ -198,10 +206,10 @@ try {
   check(grant.status===201 && grant.body.user.membership_expires_at,'Direct admin grant receives finite term');
   const otherSession=await request('POST','/lottery/member/login',{username:'payment_bob@example.invalid',password:'PaymentTest123!'});
   check(otherSession.status===200,'Second member session created');
-  const changedPassword=await request('PUT','/lottery/member/password',{currentPassword:'PaymentTest123!',newPassword:'ChangedPayment456!'},bob.token);
+  const changedPassword=await request('PUT','/lottery/member/password',{currentPassword:'PaymentTest123!',newPassword:'ChangedPayment456!'},otherSession.body.token);
   check(changedPassword.status===200,'Password change succeeds');
-  check((await request('GET','/lottery/member/account',undefined,otherSession.body.token)).status===401,'Other sessions revoked after password change');
-  check((await request('GET','/lottery/member/account',undefined,bob.token)).status===200,'Password-changing session retained');
+  check((await request('GET','/lottery/member/account',undefined,bob.token)).status===401,'Older login remains revoked after password change');
+  check((await request('GET','/lottery/member/account',undefined,otherSession.body.token)).status===200,'Password-changing session retained');
   const catalog=await request('GET','/lottery/membership-plans');
   check(catalog.body.plans.length===6,'Six public packages');
   const week=catalog.body.plans.find(p=>p.plan_key==='week');
@@ -386,6 +394,44 @@ try {
   const expiredCheckout=await request('POST','/lottery/member/plan-request',{planId:promoPlan.id,paymentMethod:'vietqr'},promoUser.token);
   check(expiredCheckout.body.paymentRequest.amount===100000 && expiredCheckout.body.paymentRequest.id!==discounted.body.paymentRequest.id,'New order after expiry uses original price');
   check((await db.query('SELECT amount FROM payment_requests WHERE id=$1',[discounted.body.paymentRequest.id])).rows[0].amount===80000,'Previously created order retains quoted amount');
+  const deviceLogin=cookie=>request('POST','/lottery/member/login',{username:'discount_checkout@example.invalid',password:'PaymentTest123!'},undefined,cookie);
+  const d1=await deviceLogin(cookiesByToken.get(promoUser.token));
+  check(d1.status===200,'Same device login succeeds');
+  check((await request('GET','/lottery/member/account',undefined,promoUser.token)).status===401,'New login invalidates previous token');
+  const d2=await deviceLogin('');
+  check(d2.status===200,'Second browser may log in');
+  check((await request('GET','/lottery/member/account',undefined,d1.body.token)).status===401,'Second browser kicks first browser');
+  check((await request('GET','/lottery/member/account',undefined,d2.body.token,'')).status===401,'Copied token without device cookie rejected');
+  check((await request('GET','/lottery/member/account',undefined,d2.body.token)).status===200,'Current device session valid');
+  const d3=await deviceLogin('');check(d3.status===200,'Third device allowed');
+  check((await db.query('SELECT count(*)::int AS n FROM member_devices WHERE member_id=$1',[promoUser.id])).rows[0].n===3,'At most three devices retained');
+  const wrong=await request('POST','/lottery/member/login',{username:'discount_checkout@example.invalid',password:'WrongPassword123!'},undefined,'');
+  check(wrong.status===401 && !(await db.query('SELECT device_locked_at FROM cms_users WHERE id=$1',[promoUser.id])).rows[0].device_locked_at,'Wrong password on fourth browser never locks account');
+  const d4=await deviceLogin('');
+  check(d4.status===403 && d4.body.code==='DEVICE_LIMIT' && d4.body.error.includes('@ketquaXSMBadmin'),'Fourth browser locks account and identifies support');
+  check((await request('GET','/lottery/member/account',undefined,d3.body.token)).body.code==='DEVICE_LIMIT','Existing device is blocked when account locked');
+  check((await deviceLogin(d1.cookie)).body.code==='DEVICE_LIMIT','Known device cannot bypass account lock');
+  check((await request('POST','/admin/users/'+promoUser.id+'/unlock-devices',{},d3.body.token)).status===401,'Member cannot unlock devices');
+  const beforeUnlock=(await db.query('SELECT membership_plan_id,membership_expires_at,status FROM cms_users WHERE id=$1',[promoUser.id])).rows[0];
+  check((await request('POST','/admin/users/'+promoUser.id+'/unlock-devices',{},adminToken)).status===200,'CMS admin can unlock devices');
+  assert.deepEqual((await db.query('SELECT membership_plan_id,membership_expires_at,status FROM cms_users WHERE id=$1',[promoUser.id])).rows[0],beforeUnlock);checks++;
+  check((await db.query('SELECT count(*)::int AS n FROM member_devices WHERE member_id=$1',[promoUser.id])).rows[0].n===0,'Unlock resets device list');
+  const afterUnlock=await deviceLogin(d1.cookie);check(afterUnlock.status===200,'User can log in after unlock');
+  const loginRaces=await Promise.all([deviceLogin(d1.cookie),deviceLogin(d1.cookie)]);
+  check(loginRaces.every(r=>r.status===200),'Concurrent logins complete');
+  const validity=await Promise.all(loginRaces.map(r=>request('GET','/lottery/member/account',undefined,r.body.token)));
+  check(validity.filter(r=>r.status===200).length===1,'Only one concurrent login token survives');
+  const moved=await request('POST','/lottery/member/login',{username:'discount_checkout@example.invalid',password:'PaymentTest123!'},undefined,d1.cookie,'203.0.113.77');
+  check(moved.status===200 && (await db.query('SELECT count(*)::int AS n FROM member_devices WHERE member_id=$1',[promoUser.id])).rows[0].n===1,'Changing IP on same browser does not consume a new device');
+  const listed=(await request('GET','/admin/users',undefined,adminToken)).body.users.find(u=>u.id===Number(promoUser.id));
+  check(listed.devices.length===1 && listed.devices[0].lastIp,'CMS lists devices and IP without counting IP as device');
+  check(listed.devices[0].lastIp==='203.0.113.77','CMS records latest login IP');
+  await deviceLogin('');
+  const boundary=await Promise.all([deviceLogin(''),deviceLogin('')]);
+  check(boundary.filter(r=>r.status===200).length===1 && boundary.filter(r=>r.body.code==='DEVICE_LIMIT').length===1,'Concurrent third/fourth browsers respect limit atomically');
+  check((await db.query('SELECT count(*)::int AS n FROM member_devices WHERE member_id=$1',[promoUser.id])).rows[0].n===3,'Concurrent device registration never stores more than three devices');
+
+
   let limited;
   for (let i=0;i<21;i++) limited=await request('POST','/lottery/member/register',{});
   check(limited.status===429,'Registration flood limited');

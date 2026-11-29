@@ -1,3 +1,4 @@
+import { issueMemberSession, deviceHash, tokenHash, DEVICE_LIMIT_MESSAGE } from '../member-devices.mjs';
 import { planPricing } from '../plan-pricing.mjs';
 import { apipayConfig } from '../apipay.mjs';
 import { statisticPeriods, statisticBounds, vipHistoryBounds } from '../member-statistic-periods.mjs';
@@ -10,7 +11,6 @@ import { refreshHomepageForecasts } from './dashboard.controller.mjs';
 import { allowLoginAttempt, clearLoginFailures, recordLoginFailure } from '../auth-security.mjs';
 import { notifyTelegram } from '../telegram.mjs';
 
-const sessions = new Map();
 const adminUsername = process.env.ADMIN_USERNAME || 'admin';
 const adminPassword = process.env.ADMIN_PASSWORD;
 const scrypt = (password, salt) => new Promise((resolve, reject) => crypto.scrypt(password, salt, 64, (error, key) => error ? reject(error) : resolve(key.toString('hex'))));
@@ -27,20 +27,16 @@ const verifyPassword = async (password, stored) => {
 const validPassword = (password) => typeof password === 'string' && password.length >= 10 && password.length <= 128 && /[a-z]/.test(password) && /[A-Z]/.test(password) && /\d/.test(password) && /[^A-Za-z0-9]/.test(password);
 const authenticate = async (req, res, next) => {
   const token = req.get('authorization')?.replace(/^Bearer\s+/i, '');
-  const session = token && sessions.get(token);
-  if (!session || session.expiresAt < Date.now()) return res.status(401).json({ error: 'Phiên đăng nhập đã hết hạn.' });
-  const active = await pool.query("SELECT 1 FROM cms_users WHERE id = $1 AND status = 'active'", [session.memberId]);
-  if (!active.rowCount) {
-    sessions.delete(token);
-    return res.status(401).json({ error: 'Tài khoản đã bị đình chỉ hoặc không còn tồn tại.' });
-  }
-  await renewTestMembership(pool, session.memberId);
-  req.memberId = session.memberId;
-  req.memberToken = token;
-  return next();
+  if (!/^[a-f0-9]{64}$/.test(token || '')) return res.status(401).json({error:'Phiên đăng nhập đã hết hạn.'});
+  const result=await pool.query(`SELECT s.member_id,s.device_hash,s.expires_at,u.status,u.device_locked_at FROM member_sessions s JOIN cms_users u ON u.id=s.member_id WHERE s.token_hash=$1`,[tokenHash(token)]);
+  const session=result.rows[0];
+  if (session?.device_locked_at) return res.status(403).json({error:DEVICE_LIMIT_MESSAGE,code:'DEVICE_LIMIT'});
+  if (!session || session.expires_at <= new Date() || session.status!=='active' || session.device_hash!==deviceHash(req)) return res.status(401).json({error:'Phiên đăng nhập đã hết hạn hoặc tài khoản đã đăng nhập ở thiết bị khác.',code:'SESSION_REPLACED'});
+  await renewTestMembership(pool, session.member_id);
+  req.memberId=session.member_id;req.memberToken=token;return next();
 };
-export const invalidateMemberSessions = (memberId, keepToken = null) => {
-  for (const [token, session] of sessions) if (String(session.memberId) === String(memberId) && token !== keepToken) sessions.delete(token);
+export const invalidateMemberSessions = async (memberId, keepToken = null) => {
+  await pool.query('DELETE FROM member_sessions WHERE member_id=$1 AND ($2::text IS NULL OR token_hash<>$2)',[memberId,keepToken ? tokenHash(keepToken) : null]);
 };
 const memberRecord = async (id, client = pool) => {
   const result = await client.query(`SELECT u.id, u.username, u.full_name, u.email, u.phone, u.role, u.membership_plan_id, u.pending_membership_plan_id, u.trial_ends_at, u.trial_started_at, u.membership_expires_at, (t.member_id IS NOT NULL) AS is_test_account,
@@ -103,8 +99,7 @@ export const registerMember = async (req, res, next) => {
     const created = await pool.query(`INSERT INTO cms_users (username, email, phone, password_hash, role, status)
       VALUES ($1, $2, $3, $4, 'member', 'active') RETURNING id`, [username, email, phone, passwordHash]);
     void notifyTelegram(`Thành viên đăng ký mới #${created.rows[0].id}\nTài khoản: ${username}`);
-    const token = crypto.randomBytes(32).toString('hex');
-    sessions.set(token, { memberId: created.rows[0].id, expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000 });
+    const token = await issueMemberSession(pool,req,res,created.rows[0].id);
     return res.status(201).json({ token, member: await memberRecord(created.rows[0].id) });
   } catch (error) {
     if (error.code === '23505') return res.status(409).json({ error: 'Email hoặc số điện thoại đã được sử dụng.' });
@@ -148,10 +143,9 @@ export const loginMember = async (req, res, next) => {
     if (!valid) { recordLoginFailure('member', req); return res.status(401).json({ error: 'Thông tin đăng nhập chưa đúng.' }); }
     await renewTestMembership(pool,user.id);
     clearLoginFailures('member', req);
-    const token = crypto.randomBytes(32).toString('hex');
-    sessions.set(token, { memberId: user.id, expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000 });
+    const token = await issueMemberSession(pool,req,res,user.id,user.password_hash);
     return res.json({ token, member: await memberRecord(user.id) });
-  } catch (error) { return next(error); }
+  } catch (error) { if(error.status) return res.status(error.status).json({error:error.message,code:error.code}); return next(error); }
 };
 
 export const getMemberAccount = async (req, res, next) => {
@@ -183,7 +177,7 @@ export const updateMemberPassword = async (req, res, next) => {
     const valid = user.password_hash ? await verifyPassword(currentPassword || '', user.password_hash) : Boolean(adminPassword) && user.username === adminUsername && currentPassword === adminPassword;
     if (!valid) return res.status(401).json({ error: 'Mật khẩu hiện tại chưa đúng.' });
     await pool.query('UPDATE cms_users SET password_hash = $1, updated_at = NOW() WHERE id = $2', [await hashPassword(newPassword), req.memberId]);
-    invalidateMemberSessions(req.memberId, req.memberToken);
+    await invalidateMemberSessions(req.memberId, req.memberToken);
     return res.json({ ok: true });
   } catch (error) { return next(error); }
 };

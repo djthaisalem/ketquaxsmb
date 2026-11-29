@@ -32,7 +32,7 @@ function MembershipBenefits({ period, token, numberSize, window: vipWindow = '1'
       if (loading) return;
       loading = true;
       try {
-        const response = await fetch(`${API}/member/statistics?numberSize=${numberSize}&window=${vipWindow}&period=${period}`, {cache:'no-store',headers:{Authorization:`Bearer ${token}`}});
+        const response = await fetch(`${API}/member/statistics?numberSize=${numberSize}&window=${vipWindow}&period=${period}`, {cache:'no-store',credentials:'include',headers:{Authorization:`Bearer ${token}`}});
         const body = await response.json();
         if (!response.ok) throw new Error(body.error || 'Không tải được thống kê.');
         if (!cancelled) { setData(body); setError(''); }
