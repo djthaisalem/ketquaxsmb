@@ -421,9 +421,10 @@
   },
   {
     "path": "lottery-frontend-master/src/StrategyAccess.js",
-    "sha256": "9737a91b3d5e98e000eab4b00d6740a7d8c118eaf81a64d6c2a1d4fa65e67d97",
+    "sha256": "13606ecc4c37aff9337fcb31bcc85688c32e176f2b907f84f2e480ea0dd72f65",
     "before": "210fa0053f4c6790910534c6f89d071074d76f57319d63336ddfd054bbcf50a9",
     "allowedBefore": [
+      "13606ecc4c37aff9337fcb31bcc85688c32e176f2b907f84f2e480ea0dd72f65",
       "210fa0053f4c6790910534c6f89d071074d76f57319d63336ddfd054bbcf50a9",
       "338d8cf0edbc677f1c335a4d406bda5d7388e69778350c8b6b158ca6e6c98cd8",
       "46e1ae17dca10487604dcdd6f68c6f1d0f4fb56cf9849e0bc710784b62c428de",
