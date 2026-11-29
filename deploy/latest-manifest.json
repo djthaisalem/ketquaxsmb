@@ -48,11 +48,12 @@
   },
   {
     "path": "lottery-crawl-master/scripts/test-apipay.mjs",
-    "sha256": "6df160c8c53afa936c52e54e473eda5d38e737391f378c5b58f03af697911df4",
+    "sha256": "dfa0ca327a22ff1c640e7467b62a982eb50821db1f8acbcebb8f11cf5a783e13",
     "before": null,
     "allowedBefore": [
       "1f31d1a193f839150459f29c98f87ce605b5fee8a2d8dfbda821f639d03653ba",
-      "6df160c8c53afa936c52e54e473eda5d38e737391f378c5b58f03af697911df4"
+      "6df160c8c53afa936c52e54e473eda5d38e737391f378c5b58f03af697911df4",
+      "dfa0ca327a22ff1c640e7467b62a982eb50821db1f8acbcebb8f11cf5a783e13"
     ]
   },
   {
@@ -134,10 +135,11 @@
   },
   {
     "path": "lottery-crawl-master/src/apipay.mjs",
-    "sha256": "9a3086497e17747e625ad9cc79d1b38960f5da7aba634d3ae461b98b7dea1242",
+    "sha256": "9226b8caa7ea81eb0878efd2ebfab1868238016b022e425131cbf18880324983",
     "before": null,
     "allowedBefore": [
       "3eb2793d419e9e516fc178f112883ff0db42b5359d785445ddce494eb3ae804d",
+      "9226b8caa7ea81eb0878efd2ebfab1868238016b022e425131cbf18880324983",
       "9a3086497e17747e625ad9cc79d1b38960f5da7aba634d3ae461b98b7dea1242"
     ]
   },
@@ -419,12 +421,13 @@
   },
   {
     "path": "lottery-frontend-master/src/StrategyAccess.js",
-    "sha256": "e1dc455ca815c92739c7ea9daee555f7a1b8b23f3e2b3dae9295bda76e223640",
+    "sha256": "9737a91b3d5e98e000eab4b00d6740a7d8c118eaf81a64d6c2a1d4fa65e67d97",
     "before": "210fa0053f4c6790910534c6f89d071074d76f57319d63336ddfd054bbcf50a9",
     "allowedBefore": [
       "210fa0053f4c6790910534c6f89d071074d76f57319d63336ddfd054bbcf50a9",
       "338d8cf0edbc677f1c335a4d406bda5d7388e69778350c8b6b158ca6e6c98cd8",
       "46e1ae17dca10487604dcdd6f68c6f1d0f4fb56cf9849e0bc710784b62c428de",
+      "9737a91b3d5e98e000eab4b00d6740a7d8c118eaf81a64d6c2a1d4fa65e67d97",
       "e1dc455ca815c92739c7ea9daee555f7a1b8b23f3e2b3dae9295bda76e223640"
     ]
   },

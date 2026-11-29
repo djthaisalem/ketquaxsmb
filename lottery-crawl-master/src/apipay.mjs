@@ -18,7 +18,7 @@ export function validApipaySignature(raw, signature, secret) {
 const amountValue = value => /^(?:0|[1-9]\d*)(?:\.0{1,2})?$/.test(String(value)) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
 const safeUrl = (value, host) => { try { const u = new URL(value); return u.protocol === 'https:' && u.hostname === host && !u.username && !u.password && !u.port; } catch { return false; } };
 const responseOrder = row => ({ id: Number(row.payment_request_id), method: 'apipay', label: 'Chuyển khoản APIpay',
-  code: row.content, amount: Number(row.amount), payUrl: row.pay_url, status: row.status, sandbox: row.sandbox });
+  code: row.content, amount: Number(row.amount), payUrl: row.pay_url, qrUrl: `https://app.apipay.vn/v1/payment-requests/${encodeURIComponent(row.provider_id)}/qr-image`, status: row.status, sandbox: row.sandbox });
 
 export function createApipayHandlers({ pool, notify = async () => {}, env = process.env, fetcher = fetch }) {
   const checkout = async (req, res) => {

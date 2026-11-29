@@ -55,6 +55,7 @@ try {
  check((await invoke(h.checkout,{memberId:1,body:{planId:'1 OR 1=1'}})).code===400,'Invalid plan ID rejected');
  const order=(await invoke(h.checkout,{memberId:1,body:{planId:1,amount:1}})).body.paymentRequest;
  check(order.amount===99000 && sentAmount==='99000','Price comes from database, not client');
+ check(order.qrUrl==='https://app.apipay.vn/v1/payment-requests/APIPAY1/qr-image','Checkout exposes direct provider QR URL for popup');
  const again=(await invoke(h.checkout,{memberId:1,body:{planId:1}})).body.paymentRequest;
  check(again.id===order.id && requests===1,'Repeated checkout reuses order');
  check((await invoke(h.status,{memberId:2,params:{id:order.id}})).code===404,'Other member cannot read order');
