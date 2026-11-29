@@ -41,9 +41,10 @@ function MembershipBenefits({ period, token, numberSize, window: vipWindow = '1'
     };
     load();
     const refresh = () => { if (document.visibilityState !== 'hidden') load(); };
-    const timer = setInterval(refresh,60000);
+    const timer = setInterval(refresh,30000);
     window.addEventListener('focus',refresh);
-    return () => {cancelled=true;clearInterval(timer);window.removeEventListener('focus',refresh);};
+    document.addEventListener('visibilitychange',refresh);
+    return () => {cancelled=true;clearInterval(timer);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};
   }, [token,numberSize,vipWindow,active,accessKey,period]);
   if (!active) return <section className="membership-benefits compact"><h3>Thống kê theo gói đang khóa</h3><p>Kích hoạt thử nghiệm hoặc mua gói để dùng VIP 1 và VIP 2.</p></section>;
   if (!data) return <section className="membership-benefits compact"><p role="status">{error || 'Đang đối chiếu hiệu suất VIP…'}</p></section>;
@@ -53,7 +54,7 @@ function MembershipBenefits({ period, token, numberSize, window: vipWindow = '1'
   const selection = data.selection;
   const ready = selection?.readyModes.includes(mode);
   return <section className="membership-benefits compact">
-    {data.upgradeHighlight && <div className="vip-upgrade-ticker" tabIndex="0"><button onClick={onUpgrade}><span>{data.upgradeHighlight.name} đang dẫn đầu tỷ lệ về D1: {rate(data.upgradeHighlight.winrate)} · {data.upgradeHighlight.wins}/{data.upgradeHighlight.samples} tín hiệu ưu tiên 2 số VIP 1 + VIP 2 · Theo khung thống kê riêng từng gói, đến {displayDate(data.upgradeHighlight.to)} · Xem các gói và chọn khung thống kê phù hợp! · Hiệu suất quá khứ không đảm bảo kỳ tiếp theo.</span></button></div>}
+    {data.upgradeHighlight && <div className="vip-upgrade-ticker" tabIndex="0"><button onClick={onUpgrade}><span>{data.upgradeHighlight.name} đang dẫn đầu tỷ lệ về D1: {rate(data.upgradeHighlight.winrate)} · {data.upgradeHighlight.wins}/{data.upgradeHighlight.samples} tín hiệu ưu tiên 2 số VIP 1 + VIP 2 · Theo khung thống kê riêng từng gói, đến {displayDate(data.upgradeHighlight.to)} · Cập nhật {new Date(data.upgradeHighlight.updatedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} · Xem các gói và chọn khung thống kê phù hợp! · Hiệu suất quá khứ không đảm bảo kỳ tiếp theo.</span></button></div>}
     <header className="member-compare-heading"><div><h3>Hiệu suất lịch sử & tín hiệu kỳ mới</h3><p>{data.periodLabel} · {data.drawDays} kỳ có kết quả · Chấm ngày đầu của khung {vipWindow} ngày</p></div><div className="member-compare-controls"><div aria-label="Chọn VIP">{['vip1','vip2'].map(value => <button key={value} aria-pressed={mode === value} onClick={() => setMode(value)}>VIP {value.slice(-1)}</button>)}</div><div aria-label="Số lượng lựa chọn">{[1,2].map(value => <button key={value} aria-pressed={picks === value} onClick={() => setPicks(value)}>{value} số</button>)}</div></div></header>
     {error && <p role="alert">{error}</p>}
     {!ready && <p className="member-data-notice">VIP {displayDate(selection?.target_date)} chưa có số mới ở khung này. Snapshot gần nhất: {displayDate(selection?.latest_snapshot_date)}. <a href="#vip-strategy-panel">Mở nút VIP ở trên để yêu cầu tính</a>.</p>}

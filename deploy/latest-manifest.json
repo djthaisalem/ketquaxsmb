@@ -67,6 +67,14 @@
     ]
   },
   {
+    "path": "lottery-crawl-master/scripts/test-vip-plan-rankings.mjs",
+    "sha256": "cbbc5a3929cd5d9371a79cd2383b829555055ba7c1bdab6a7dad38ef1d100827",
+    "before": null,
+    "allowedBefore": [
+      "cbbc5a3929cd5d9371a79cd2383b829555055ba7c1bdab6a7dad38ef1d100827"
+    ]
+  },
+  {
     "path": "lottery-crawl-master/sql/017_apipay.sql",
     "sha256": "2dcfb1656b9e5cd1eb87e080eda0f557700fad66b53d28a18ca3e2137e1baf47",
     "before": null,
@@ -109,6 +117,15 @@
       "17b6b1374a0f3c7946ea23355bf564d6f6e106ca71f9ed07290c499694d9201a",
       "2e15126c7bae926c760c4f5c0ded7381f71e8b18a3c0f2dd2080763257100521",
       "abe8aadca6f02b48f16021b7ec92d3d5be69b4d2a0fab4765dfb0ad3bd790e5b"
+    ]
+  },
+  {
+    "path": "lottery-crawl-master/src/daily-crawler.mjs",
+    "sha256": "6b225f722c3fe45787c6531c34c2cba6d62190acad9be36d4c5d2d6f955d0796",
+    "before": "3586a4740a32aef4928c4e1a19d6bb94795b1e8025f08c2128313c868706f26f",
+    "allowedBefore": [
+      "3586a4740a32aef4928c4e1a19d6bb94795b1e8025f08c2128313c868706f26f",
+      "6b225f722c3fe45787c6531c34c2cba6d62190acad9be36d4c5d2d6f955d0796"
     ]
   },
   {
@@ -199,6 +216,15 @@
     ]
   },
   {
+    "path": "lottery-crawl-master/src/vip-plan-rankings.mjs",
+    "sha256": "123d2ab6b65c4d6aea753168ab7b7d193d9a602f3e24bdbe75e04ff9995fc89c",
+    "before": "8ce1152092bf9b89832c98baa434c10d25efa8da7d164d1bf8f5680a2d3f9d5e",
+    "allowedBefore": [
+      "123d2ab6b65c4d6aea753168ab7b7d193d9a602f3e24bdbe75e04ff9995fc89c",
+      "8ce1152092bf9b89832c98baa434c10d25efa8da7d164d1bf8f5680a2d3f9d5e"
+    ]
+  },
+  {
     "path": "lottery-frontend-master/index.html",
     "sha256": "58c41660cfcadc6b1ce3c681c13b13c67db3865419162a657c6d8efffd86ff18",
     "before": "c9d7fec5a5e52ba789863a53c4696e81d400f7f7c7f970ce2eeae2e2fa444b37",
@@ -273,6 +299,15 @@
     "allowedBefore": [
       "3a0badefa5ed59717f4462caa13813362b04afd507abdebb39d252094a93a6b2",
       "ef6a0e8270236a9692616c025fb6d96b33c05af4eb6b85f3fd7ec1433ac6ed69"
+    ]
+  },
+  {
+    "path": "lottery-frontend-master/src/MembershipBenefits.js",
+    "sha256": "528e435d54bc1f60971a475ddb25b69adcaab912d85c589931ba399dd5b550e9",
+    "before": "4550e72eecc8441c301455b0af51cf73f619d4d8d5c1c3991c28188cd9ce5197",
+    "allowedBefore": [
+      "4550e72eecc8441c301455b0af51cf73f619d4d8d5c1c3991c28188cd9ce5197",
+      "528e435d54bc1f60971a475ddb25b69adcaab912d85c589931ba399dd5b550e9"
     ]
   },
   {

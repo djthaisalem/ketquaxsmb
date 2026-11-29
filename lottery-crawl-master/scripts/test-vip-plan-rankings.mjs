@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import { config } from 'dotenv';
+import pg from 'pg';
+import { refreshVipPlanRankings, readVipPlanLeader } from '../src/vip-plan-rankings.mjs';
+config();
+const url = new URL(process.env.DATABASE_URL);
+if (!['127.0.0.1','localhost','[::1]'].includes(url.hostname)) throw new Error('Local database required');
+const schema = `ranking_test_${process.pid}_${Date.now()}`;
+const admin = new pg.Client({connectionString:url.toString()});
+let db, checks=0;
+const check=(condition,message)=>{assert.ok(condition,message);checks++;};
+await admin.connect();
+try {
+ await admin.query('CREATE SCHEMA '+schema);
+ db=new pg.Pool({connectionString:url.toString(),options:'-c search_path='+schema,max:1});
+ await db.query(`CREATE TABLE membership_plans(id integer,name text,stats_days integer,stats_months integer,status text,plan_key text,updated_at timestamptz DEFAULT NOW());
+ CREATE TABLE lottery_draws(draw_date date,updated_at timestamptz DEFAULT NOW());
+ CREATE TABLE lottery_prizes(draw_date date,prize_code text,numbers text[]);
+ CREATE TABLE vip_strategy_snapshots(target_date date,vip_mode text,number_size integer,window_size integer,payload jsonb,generated_at timestamptz DEFAULT NOW());
+ INSERT INTO membership_plans(id,name,stats_days,stats_months,status,plan_key) VALUES(1,'Trial',3,0,'active','trial'),(2,'Week',7,0,'active','week');`);
+ const dates=(await db.query("SELECT d::date::text AS date FROM generate_series((NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date-6,(NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,'1 day') d ORDER BY d DESC")).rows.map(r=>r.date);
+ for(let i=0;i<dates.length;i++){
+  const numbers=Array(27).fill('333');if(i!==6)numbers[0]='111';
+  await db.query('INSERT INTO lottery_draws(draw_date) VALUES($1)',[dates[i]]);
+  await db.query("INSERT INTO lottery_prizes VALUES($1,'db',$2)",[dates[i],numbers]);
+  for(const mode of ['vip1','vip2'])await db.query('INSERT INTO vip_strategy_snapshots VALUES($1,$2,2,2,$3,NOW())',[dates[i],mode,JSON.stringify({recommendation:{targets:['11','22']}})]);
+ }
+ const first=await readVipPlanLeader(2,2,db);
+ check(first.name==='Trial' && first.winrate===100 && first.samples===6,'Missing cache rebuilt with actual trial score');
+ check(first.to===dates[0],'Data-through date reflects complete actual draws');
+ check((await db.query('SELECT count(*)::int AS n FROM vip_plan_rankings')).rows[0].n===6,'All six digit/window configurations updated');
+ const unchanged=await readVipPlanLeader(2,2,db);
+ check(unchanged.updatedAt.getTime()===first.updatedAt.getTime(),'Unchanged source does not rebuild constantly');
+ await db.query('UPDATE lottery_prizes SET numbers=$1 WHERE draw_date=ANY($2::date[])',[Array(27).fill('333'),dates.slice(0,3)]);
+ await db.query('UPDATE lottery_draws SET updated_at=clock_timestamp() WHERE draw_date=ANY($1::date[])',[dates.slice(0,3)]);
+ const changed=await readVipPlanLeader(2,2,db);
+ check(changed.name==='Week' && changed.winrate===42.9 && changed.wins===6 && changed.samples===14,'New/corrected draw updates percentage and leader automatically');
+ check(changed.updatedAt>first.updatedAt,'Refresh timestamp advances after draw update');
+ await db.query("UPDATE vip_strategy_snapshots SET payload=$1,generated_at=clock_timestamp() WHERE target_date=ANY($2::date[])",[JSON.stringify({recommendation:{targets:['33','44']}}),dates.slice(0,3)]);
+ check((await readVipPlanLeader(2,2,db)).name==='Trial','Snapshot recomputation invalidates ranking cache');
+ await db.query("UPDATE membership_plans SET status='inactive',updated_at=clock_timestamp() WHERE plan_key='trial'");
+ check((await readVipPlanLeader(2,2,db)).name==='Week','Package change invalidates leader');
+ await db.query("UPDATE vip_plan_rankings SET payload=jsonb_set(payload,'{computedFor}','\"2000-01-01\"')");
+ await readVipPlanLeader(2,2,db);
+ check((await db.query("SELECT payload->>'computedFor' AS day FROM vip_plan_rankings LIMIT 1")).rows[0].day===dates[0],'Calendar rollover refreshes statistical windows');
+ const a=refreshVipPlanRankings(db),b=refreshVipPlanRankings(db);
+ check(a===b,'Concurrent refreshes share one job');await a;
+ await db.query("UPDATE membership_plans SET status='inactive',updated_at=clock_timestamp()");
+ check(await readVipPlanLeader(2,2,db)===null,'No active plans clears old promotion');
+ console.log(`PASS: ${checks} live ranking refresh checks in isolated PostgreSQL schema; pool size one.`);
+}finally{if(db)await db.end();await admin.query('DROP SCHEMA IF EXISTS '+schema+' CASCADE');await admin.end();}

@@ -57,6 +57,14 @@ export async function crawlDates(client, from, to = from) {
       [successfulDays, errors.length, JSON.stringify(errors), run.rows[0].id],
     );
   }
+  if (successfulDays > 0) {
+    try {
+      const { refreshVipPlanRankings } = await import('./vip-plan-rankings.mjs');
+      await refreshVipPlanRankings(client);
+    } catch (error) {
+      console.error('Unable to refresh VIP plan rankings after crawl:', error.code || 'ranking-refresh-error');
+    }
+  }
   return { from, to, successfulDays, failedDays: errors.length, errors };
 }
 
