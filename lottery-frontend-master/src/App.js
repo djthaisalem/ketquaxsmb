@@ -58,7 +58,8 @@ export default function App() {
   }
 
   async function request(path, options = {}) {
-    const response = await fetch(`${API_URL}${path}`, options);
+    const token = localStorage.getItem('kequaxsmb-member-token');
+    const response = await fetch(`${API_URL}${path}`, { ...options, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers } });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
       throw new Error(body.message || body.error || 'Không thể tải dữ liệu.');
@@ -71,7 +72,7 @@ export default function App() {
     try {
       const [nextOverview, nextFrequency, nextGaps] = await Promise.all([
         request('/lottery/dashboard'),
-        request('/lottery/statistics/frequency?limit=10'),
+        request('/lottery/statistics/frequency?limit=10').catch(() => ({ items: [] })),
         request('/lottery/data-gaps'),
       ]);
       latestDateRef.current = nextOverview.latest?.date || '';
@@ -245,9 +246,10 @@ export default function App() {
           </article>
         </section>
 
-        <StatsPanel analysis={analysis} request={request} />
+        {activeView === 'analysis' && <StrategyAccess><StatsPanel analysis={analysis} request={request} /></StrategyAccess>}
         <section className="analysis-section" id="analysis">
-          {activeView === 'strategy' ? <StrategyAccess><StrategyPanel date={date} onDateChange={setDate} request={request} onError={setMessage} /></StrategyAccess> : <StrategyPanel date={date} onDateChange={setDate} request={request} onError={setMessage} />}
+          <StrategyAccess><>
+          <StrategyPanel date={date} onDateChange={setDate} request={request} onError={setMessage} />
           <div className="analysis-intro"><p className="eyebrow">Bộ công thức nâng cao</p><h2>Phân tích theo khoảng ngày</h2><p>Chọn khoảng dữ liệu và nhóm giải. Kết quả được tính lại từ toàn bộ kỳ quay trong PostgreSQL.</p></div>
           <form className="analysis-filter" onSubmit={loadAnalysis}>
             <label>Từ ngày<DateInput value={analysisFrom} onChange={setAnalysisFrom} /></label>
@@ -266,6 +268,7 @@ export default function App() {
             </div>
           </>}
           <article className="panel triple-panel"><h3>Tín hiệu bộ ba & 50 cặp</h3><p>Nhập ba lô của ngày đang chọn, ví dụ <b>00,01,02</b>. Một cặp được tính “về” nếu xuất hiện ít nhất một lần trong khung.</p><form onSubmit={loadTripleReport}><input value={tripleInput} onChange={(event) => setTripleInput(event.target.value)} placeholder="00,01,02" /><select value={tripleWindow} onChange={(event) => setTripleWindow(event.target.value)}><option value="2">Khung 2 ngày</option><option value="3">Khung 3 ngày</option></select><button>Phân tích 50 cặp</button></form>{tripleReport && <><p>{tripleReport.signals} tín hiệu lịch sử</p><div className="triple-results">{tripleReport.items.slice(0, 12).map((item) => <span key={item.numbers.join()}><b>{item.numbers.join('–')}</b> {item.wins} về / {item.misses} trượt · {item.rate}%</span>)}</div></>}</article>
+          </></StrategyAccess>
         </section>
       </main>
     </div>

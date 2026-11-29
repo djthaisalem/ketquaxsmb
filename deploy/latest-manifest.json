@@ -10,27 +10,38 @@
   },
   {
     "path": "lottery-crawl-master/scripts/migrate-apipay.mjs",
-    "sha256": "4ada46e3e20b2ef90979579f249cc3cd056a5a59d2e8891dc319cbd160c5a8e4",
+    "sha256": "a6e104d9c12b20a5b7dfc168bb8be8b091036f72e7f874fe354e5066d759a2b8",
     "before": null,
     "allowedBefore": [
-      "4ada46e3e20b2ef90979579f249cc3cd056a5a59d2e8891dc319cbd160c5a8e4"
+      "4ada46e3e20b2ef90979579f249cc3cd056a5a59d2e8891dc319cbd160c5a8e4",
+      "a6e104d9c12b20a5b7dfc168bb8be8b091036f72e7f874fe354e5066d759a2b8"
+    ]
+  },
+  {
+    "path": "lottery-crawl-master/scripts/migrate-plan-discounts.mjs",
+    "sha256": "c04d7c80477635c369f5c60c209fa351572953813629ab786c47dcadf4f9673e",
+    "before": null,
+    "allowedBefore": [
+      "c04d7c80477635c369f5c60c209fa351572953813629ab786c47dcadf4f9673e"
     ]
   },
   {
     "path": "lottery-crawl-master/scripts/migrate.mjs",
-    "sha256": "92ecaf29d3d9a68b27762f5fa06ede24b06909acf477eee974f166865a22160c",
+    "sha256": "3ed9b4df5148b1802c8ba3b0099f112ae1c0ba905fd963a545e99f035af65d46",
     "before": "d0c3d26d04918c5c8d5471db7c79a6caa8004b4ca8d16e846ed89b420aa0b615",
     "allowedBefore": [
+      "3ed9b4df5148b1802c8ba3b0099f112ae1c0ba905fd963a545e99f035af65d46",
       "92ecaf29d3d9a68b27762f5fa06ede24b06909acf477eee974f166865a22160c",
       "d0c3d26d04918c5c8d5471db7c79a6caa8004b4ca8d16e846ed89b420aa0b615"
     ]
   },
   {
     "path": "lottery-crawl-master/scripts/test-apipay.mjs",
-    "sha256": "1f31d1a193f839150459f29c98f87ce605b5fee8a2d8dfbda821f639d03653ba",
+    "sha256": "6df160c8c53afa936c52e54e473eda5d38e737391f378c5b58f03af697911df4",
     "before": null,
     "allowedBefore": [
-      "1f31d1a193f839150459f29c98f87ce605b5fee8a2d8dfbda821f639d03653ba"
+      "1f31d1a193f839150459f29c98f87ce605b5fee8a2d8dfbda821f639d03653ba",
+      "6df160c8c53afa936c52e54e473eda5d38e737391f378c5b58f03af697911df4"
     ]
   },
   {
@@ -43,11 +54,20 @@
   },
   {
     "path": "lottery-crawl-master/scripts/test-payment-security.mjs",
-    "sha256": "13954dc80f2a29614724bed91d2fbfc1a790e1de308d0cd3ee763404cb3b4a04",
+    "sha256": "61335e6e9fe1cd759a69ff5882f59ccf7495b5805521cf8835262b655667167b",
     "before": "02270e290aa59238a6167dc4f33d60fab836e4c54f85cd55321877da1658553e",
     "allowedBefore": [
       "02270e290aa59238a6167dc4f33d60fab836e4c54f85cd55321877da1658553e",
-      "13954dc80f2a29614724bed91d2fbfc1a790e1de308d0cd3ee763404cb3b4a04"
+      "13954dc80f2a29614724bed91d2fbfc1a790e1de308d0cd3ee763404cb3b4a04",
+      "61335e6e9fe1cd759a69ff5882f59ccf7495b5805521cf8835262b655667167b"
+    ]
+  },
+  {
+    "path": "lottery-crawl-master/scripts/test-plan-pricing.mjs",
+    "sha256": "a4be2576b067d6a5d926faf68dbd583e32eeeaaa38f95a2b605bbdd1e7f7f476",
+    "before": null,
+    "allowedBefore": [
+      "a4be2576b067d6a5d926faf68dbd583e32eeeaaa38f95a2b605bbdd1e7f7f476"
     ]
   },
   {
@@ -83,20 +103,30 @@
     ]
   },
   {
-    "path": "lottery-crawl-master/src/apipay.mjs",
-    "sha256": "3eb2793d419e9e516fc178f112883ff0db42b5359d785445ddce494eb3ae804d",
+    "path": "lottery-crawl-master/sql/018_plan_discounts.sql",
+    "sha256": "3a226b4a072659898e632466a22167ad4741fd32f2a7ee58dd0f8827aa423e4e",
     "before": null,
     "allowedBefore": [
-      "3eb2793d419e9e516fc178f112883ff0db42b5359d785445ddce494eb3ae804d"
+      "3a226b4a072659898e632466a22167ad4741fd32f2a7ee58dd0f8827aa423e4e"
+    ]
+  },
+  {
+    "path": "lottery-crawl-master/src/apipay.mjs",
+    "sha256": "9a3086497e17747e625ad9cc79d1b38960f5da7aba634d3ae461b98b7dea1242",
+    "before": null,
+    "allowedBefore": [
+      "3eb2793d419e9e516fc178f112883ff0db42b5359d785445ddce494eb3ae804d",
+      "9a3086497e17747e625ad9cc79d1b38960f5da7aba634d3ae461b98b7dea1242"
     ]
   },
   {
     "path": "lottery-crawl-master/src/controllers/admin.controller.mjs",
-    "sha256": "4629f72ce03f2268dfa215eef27e94827c3b856ae52c840dea83371f57d55dcf",
+    "sha256": "9aa4ae2cbe07b116c2b65945ff6ef9fea86ae224641114317819cc3491eefa69",
     "before": "b174b0a2c667127f9d32a3e2b2041aa283e54cb4fb8324acb163ef7619623880",
     "allowedBefore": [
       "4629f72ce03f2268dfa215eef27e94827c3b856ae52c840dea83371f57d55dcf",
       "986173d7319aea8dcb8ad2b3dc29e0c704a5f31d0b2f56d030eaf13ad9ab67b4",
+      "9aa4ae2cbe07b116c2b65945ff6ef9fea86ae224641114317819cc3491eefa69",
       "b174b0a2c667127f9d32a3e2b2041aa283e54cb4fb8324acb163ef7619623880"
     ]
   },
@@ -111,11 +141,12 @@
   },
   {
     "path": "lottery-crawl-master/src/controllers/membership.controller.mjs",
-    "sha256": "17b6b1374a0f3c7946ea23355bf564d6f6e106ca71f9ed07290c499694d9201a",
+    "sha256": "736f146d67e73d930b7e85e369b63e6b528c276559dfadf265e035087fae20bc",
     "before": "abe8aadca6f02b48f16021b7ec92d3d5be69b4d2a0fab4765dfb0ad3bd790e5b",
     "allowedBefore": [
       "17b6b1374a0f3c7946ea23355bf564d6f6e106ca71f9ed07290c499694d9201a",
       "2e15126c7bae926c760c4f5c0ded7381f71e8b18a3c0f2dd2080763257100521",
+      "736f146d67e73d930b7e85e369b63e6b528c276559dfadf265e035087fae20bc",
       "abe8aadca6f02b48f16021b7ec92d3d5be69b4d2a0fab4765dfb0ad3bd790e5b"
     ]
   },
@@ -165,6 +196,14 @@
     ]
   },
   {
+    "path": "lottery-crawl-master/src/plan-pricing.mjs",
+    "sha256": "3df1136aff10341c8350b764062e4b7dcc4fce3952b254d2fc00e68d0faeb85b",
+    "before": null,
+    "allowedBefore": [
+      "3df1136aff10341c8350b764062e4b7dcc4fce3952b254d2fc00e68d0faeb85b"
+    ]
+  },
+  {
     "path": "lottery-crawl-master/src/research-jobs.mjs",
     "sha256": "f492cea570a89d942cfcd5fe2ba45b740dc1586ce7a56e52c6dbf8a1f021d051",
     "before": null,
@@ -190,9 +229,10 @@
   },
   {
     "path": "lottery-crawl-master/src/routes/lottery.router.mjs",
-    "sha256": "1c694265a39e117e8c178e94eb09e90e8fe67b7ddb40751a6ac61b33d6a5416d",
+    "sha256": "09f2c779ffd2dc37b0a9280f57ee2b14e897687ed7dfa5a0674b9823a9d3c351",
     "before": "30f3d8291caa5f8d839f5def7a6f3a459b3d1aa9534e90e6f34618d0b9816eb8",
     "allowedBefore": [
+      "09f2c779ffd2dc37b0a9280f57ee2b14e897687ed7dfa5a0674b9823a9d3c351",
       "1c694265a39e117e8c178e94eb09e90e8fe67b7ddb40751a6ac61b33d6a5416d",
       "30f3d8291caa5f8d839f5def7a6f3a459b3d1aa9534e90e6f34618d0b9816eb8"
     ]
@@ -235,9 +275,10 @@
   },
   {
     "path": "lottery-frontend-master/public/landing-source.html",
-    "sha256": "bc21489f824a1a76f0605b4851f8785304811210454ec5b9bd00bbf86cd18cca",
+    "sha256": "77ee6848bce0ff21e7531d60eb2ee3dd71ba97f300002193f482c7693989f930",
     "before": "c9cdfc06872e1f50326b9bc4bb91bd8a5c6e949eac18524bef2df2a5016d3174",
     "allowedBefore": [
+      "77ee6848bce0ff21e7531d60eb2ee3dd71ba97f300002193f482c7693989f930",
       "7d621dcf74fb83848b8018656ef082005132e6f1e6421cddd025404be88206ce",
       "bc21489f824a1a76f0605b4851f8785304811210454ec5b9bd00bbf86cd18cca",
       "c9cdfc06872e1f50326b9bc4bb91bd8a5c6e949eac18524bef2df2a5016d3174"
@@ -264,22 +305,24 @@
   },
   {
     "path": "lottery-frontend-master/src/AdminApp.js",
-    "sha256": "0ef043657d3a2c6dd735245137d6d4006162ad5fcd25adc3eac35fa0c829dca8",
+    "sha256": "628b36fb96d501ad1d3fc8180b4bbaf1676fd3303e944ab3c8d1a15f96938571",
     "before": "49bb8f06051d80f6b7cf9c2b77075648e93ee275804b99339ffc33ddc4483130",
     "allowedBefore": [
       "0ef043657d3a2c6dd735245137d6d4006162ad5fcd25adc3eac35fa0c829dca8",
       "49bb8f06051d80f6b7cf9c2b77075648e93ee275804b99339ffc33ddc4483130",
+      "628b36fb96d501ad1d3fc8180b4bbaf1676fd3303e944ab3c8d1a15f96938571",
       "7141cf183dd8f2b62e1323d619687d2d562948335c1460aea2a90dc902a38fd1",
       "980c351327fb675fa8a1e9c6b29bd75f49c20e40326235466d00fe8e6bdd40b8"
     ]
   },
   {
     "path": "lottery-frontend-master/src/App.js",
-    "sha256": "5bf181efe121c4418463db962897adbe1799da39bfa404ee9099efee59ec73cc",
+    "sha256": "a0f9de9122e3215db6973c3d19f205f536b4d4e78ea1109a98b17aa5dcb5b1bc",
     "before": "8fab00946728f43d20b9d1097c75324f5b99c5b67f26333fc0543960cda84865",
     "allowedBefore": [
       "5bf181efe121c4418463db962897adbe1799da39bfa404ee9099efee59ec73cc",
       "8fab00946728f43d20b9d1097c75324f5b99c5b67f26333fc0543960cda84865",
+      "a0f9de9122e3215db6973c3d19f205f536b4d4e78ea1109a98b17aa5dcb5b1bc",
       "fe71323931b8f028c84b542cb0d767fe024c7ce8b6849125d4940bcad150392b"
     ]
   },
@@ -303,11 +346,12 @@
   },
   {
     "path": "lottery-frontend-master/src/MembershipBenefits.js",
-    "sha256": "528e435d54bc1f60971a475ddb25b69adcaab912d85c589931ba399dd5b550e9",
+    "sha256": "86de7c35ef76c86d8f25c4362c029fe360697b25a7319510e80f12eaaae2b9f8",
     "before": "4550e72eecc8441c301455b0af51cf73f619d4d8d5c1c3991c28188cd9ce5197",
     "allowedBefore": [
       "4550e72eecc8441c301455b0af51cf73f619d4d8d5c1c3991c28188cd9ce5197",
-      "528e435d54bc1f60971a475ddb25b69adcaab912d85c589931ba399dd5b550e9"
+      "528e435d54bc1f60971a475ddb25b69adcaab912d85c589931ba399dd5b550e9",
+      "86de7c35ef76c86d8f25c4362c029fe360697b25a7319510e80f12eaaae2b9f8"
     ]
   },
   {
@@ -321,10 +365,11 @@
   },
   {
     "path": "lottery-frontend-master/src/StrategyAccess.js",
-    "sha256": "46e1ae17dca10487604dcdd6f68c6f1d0f4fb56cf9849e0bc710784b62c428de",
+    "sha256": "338d8cf0edbc677f1c335a4d406bda5d7388e69778350c8b6b158ca6e6c98cd8",
     "before": "210fa0053f4c6790910534c6f89d071074d76f57319d63336ddfd054bbcf50a9",
     "allowedBefore": [
       "210fa0053f4c6790910534c6f89d071074d76f57319d63336ddfd054bbcf50a9",
+      "338d8cf0edbc677f1c335a4d406bda5d7388e69778350c8b6b158ca6e6c98cd8",
       "46e1ae17dca10487604dcdd6f68c6f1d0f4fb56cf9849e0bc710784b62c428de"
     ]
   },
@@ -335,6 +380,15 @@
     "allowedBefore": [
       "1d6c544a370e40beee4ae8df1cc6692fe0015e261a519fd8ae74b06a18bcbf71",
       "6b07d8ca8f3f886142e009668092c1f52adc8ea6e5c2853d1431e11bbbcc28e0"
+    ]
+  },
+  {
+    "path": "lottery-frontend-master/src/membership-benefits.css",
+    "sha256": "bc80e6050ee4e525003ed530b64089c40e3f827ddeb1d943484072d0d28b9e14",
+    "before": "56eb9768b5c1f4fa21200f8a54e3416b0ce77013e890120d09b68e3de2968515",
+    "allowedBefore": [
+      "56eb9768b5c1f4fa21200f8a54e3416b0ce77013e890120d09b68e3de2968515",
+      "bc80e6050ee4e525003ed530b64089c40e3f827ddeb1d943484072d0d28b9e14"
     ]
   },
   {

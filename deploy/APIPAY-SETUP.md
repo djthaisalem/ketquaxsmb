@@ -29,7 +29,7 @@ There is no APIpay settings form in CMS in this preparation; use backend .env.
 From lottery-crawl-master run the project Node runtime with:
 node scripts/migrate-apipay.mjs
 
-This runs only SQL 017. Do not rerun the complete historical migration chain
+This runs SQL 017 (APIpay) and SQL 018 (discount fields). Do not rerun the complete historical migration chain
 just to enable APIpay. Existing users, orders, packages and VIP are retained.
 Then fill test credentials, test bank publicId, webhook secret and set:
 APIPAY_ENABLED=true

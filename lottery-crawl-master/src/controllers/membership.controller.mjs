@@ -1,3 +1,4 @@
+import { planPricing } from '../plan-pricing.mjs';
 import { apipayConfig } from '../apipay.mjs';
 import { statisticPeriods, statisticBounds, vipHistoryBounds } from '../member-statistic-periods.mjs';
 import { memberIdentity } from '../member-identity.mjs';
@@ -65,8 +66,8 @@ const memberRecord = async (id, client = pool) => {
 
 export const activePlans = async (_req, res, next) => {
   try {
-    const result = await pool.query("SELECT id, name, price, duration_days, duration_months, stats_days, stats_months, vip_history_months, purchase_state, plan_key, features FROM membership_plans WHERE status = 'active' AND plan_key IS NOT NULL ORDER BY CASE plan_key WHEN 'trial' THEN 0 WHEN 'week' THEN 1 WHEN 'month' THEN 2 WHEN 'quarter' THEN 3 WHEN 'half_year' THEN 4 ELSE 5 END, id");
-    return res.json({ plans: result.rows.map((plan) => ({ ...plan, id: Number(plan.id), price: Number(plan.price), duration_days: Number(plan.duration_days) })) });
+    const result = await pool.query("SELECT id, name, price, duration_days, duration_months, stats_days, stats_months, vip_history_months, purchase_state, plan_key, features, discount_percent, discount_ends_on::text AS discount_ends_on FROM membership_plans WHERE status = 'active' AND plan_key IS NOT NULL ORDER BY CASE plan_key WHEN 'trial' THEN 0 WHEN 'week' THEN 1 WHEN 'month' THEN 2 WHEN 'quarter' THEN 3 WHEN 'half_year' THEN 4 ELSE 5 END, id");
+    return res.json({ plans: result.rows.map((plan) => ({ ...planPricing(plan), id: Number(plan.id), original_price: Number(plan.price), price: planPricing(plan).payable_price, duration_days: Number(plan.duration_days) })) });
   } catch (error) { return next(error); }
 };
 
@@ -200,13 +201,14 @@ export const requestPlan = async (req, res, next) => {
     if (!owner.rowCount) throw paymentError(403, 'Tài khoản không còn hoạt động.');
     const pending = await client.query("SELECT id FROM payment_requests WHERE member_id = $1 AND status = 'pending' LIMIT 1", [req.memberId]);
     if (pending.rowCount) throw paymentError(409, 'Bạn còn một yêu cầu thanh toán đang chờ đối soát.');
-    const plan = await client.query("SELECT id, name, price, duration_days, duration_months, purchase_state FROM membership_plans WHERE id = $1 AND status = 'active' FOR SHARE", [planId]);
+    const plan = await client.query("SELECT id, name, price, duration_days, duration_months, purchase_state, discount_percent, discount_ends_on::text AS discount_ends_on FROM membership_plans WHERE id = $1 AND status = 'active' FOR SHARE", [planId]);
     if (!plan.rowCount) throw paymentError(404, 'Gói thành viên không tồn tại.');
     const configured = await client.query("SELECT setting_value FROM api_settings WHERE setting_key = 'payment_gateways'");
     const settings = configured.rows[0]?.setting_value?.[paymentMethod];
     if (settings?.enabled !== true) throw paymentError(400, 'Phương thức thanh toán chưa được bật.');
     const payment = plan.rows[0];
     if (payment.purchase_state !== 'available' || Number(payment.price) <= 0) throw paymentError(409, 'Gói này chưa mở mua. Gói thử nghiệm được kích hoạt bằng nút Dùng thử.');
+    payment.price = planPricing(payment).payable_price;
     const instructions = paymentMethod === 'vietqr' ? {
       bankCode: settings.bankCode || '', accountNumber: settings.accountNumber || '',
       accountName: settings.accountName || '',

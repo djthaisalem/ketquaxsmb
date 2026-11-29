@@ -1,3 +1,4 @@
+import { discountInput, planPricing } from '../plan-pricing.mjs';
 import { getResearchJob, startSalemJob } from '../research-jobs.mjs';
 import crypto from 'node:crypto';
 import pool from '../db.mjs';
@@ -26,7 +27,7 @@ const safeUser = ({ password_hash, ...row }) => ({
   membership_plan_id: row.membership_plan_id ? Number(row.membership_plan_id) : null,
 });
 
-const asPlan = (row) => ({ ...row, id: Number(row.id), price: Number(row.price), duration_days: Number(row.duration_days) });
+const asPlan = (row) => ({ ...planPricing(row), id: Number(row.id), price: Number(row.price), duration_days: Number(row.duration_days) });
 const currentDate = () => new Date().toISOString().slice(0, 10);
 const crawlerSettings = (value = {}) => ({
   source: String(value.source || 'Minh Ngọc').trim() || 'Minh Ngọc',
@@ -310,11 +311,13 @@ export const listPlans = async (_req, res, next) => {
 
 export const createPlan = async (req, res, next) => {
   try {
-    const { name, price, durationDays, features = [] } = req.body || {};
+    const { name, price, durationDays, features = [], discountPercent = 0, discountEndsOn = null } = req.body || {};
+    const discount = discountInput(discountPercent, discountEndsOn);
     if (!name?.trim() || !Number.isInteger(Number(price)) || Number(price) < 0 || !Number.isInteger(Number(durationDays)) || Number(durationDays) < 1) return res.status(400).json({ error: 'Thông tin gói chưa hợp lệ.' });
-    const result = await pool.query('INSERT INTO membership_plans (name, price, duration_days, features) VALUES ($1, $2, $3, $4) RETURNING *', [name.trim(), Number(price), Number(durationDays), JSON.stringify(features)]);
+    const result = await pool.query('INSERT INTO membership_plans (name, price, duration_days, features, discount_percent, discount_ends_on) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *', [name.trim(), Number(price), Number(durationDays), JSON.stringify(features), discount.percent, discount.end]);
     return res.status(201).json({ plan: asPlan(result.rows[0]) });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
     if (error.code === '23505') return res.status(409).json({ error: 'Tên gói đã tồn tại.' });
     return next(error);
   }
@@ -322,16 +325,17 @@ export const createPlan = async (req, res, next) => {
 
 export const updatePlan = async (req, res, next) => {
   try {
-    const { name, price, durationDays, features, status } = req.body || {};
+    const { name, price, durationDays, features, status, discountPercent, discountEndsOn } = req.body || {};
+    const discount = discountPercent === undefined && discountEndsOn === undefined ? null : discountInput(discountPercent, discountEndsOn);
     const editingDetails = name !== undefined || price !== undefined || durationDays !== undefined || features !== undefined;
     if (editingDetails && (!name?.trim() || !Number.isInteger(Number(price)) || Number(price) < 0 || !Number.isInteger(Number(durationDays)) || Number(durationDays) < 1 || !Array.isArray(features))) return res.status(400).json({ error: 'Plan details are invalid.' });
     if (!['active', 'inactive'].includes(status)) return res.status(400).json({ error: 'Trạng thái chưa hợp lệ.' });
     const result = editingDetails
-      ? await pool.query('UPDATE membership_plans SET name = $1, price = $2, duration_days = $3, features = $4, status = $5, updated_at = NOW() WHERE id = $6 RETURNING *', [name.trim(), Number(price), Number(durationDays), JSON.stringify(features), status, req.params.id])
+      ? await pool.query('UPDATE membership_plans SET name = $1, price = $2, duration_days = $3, features = $4, status = $5, discount_percent=COALESCE($7,discount_percent), discount_ends_on=CASE WHEN $7::integer IS NULL THEN discount_ends_on ELSE $8::date END, updated_at = NOW() WHERE id = $6 RETURNING *', [name.trim(), Number(price), Number(durationDays), JSON.stringify(features), status, req.params.id, discount?.percent ?? null, discount?.end ?? null])
       : await pool.query('UPDATE membership_plans SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING *', [status, req.params.id]);
     if (!result.rowCount) return res.status(404).json({ error: 'Không tìm thấy gói.' });
     return res.json({ plan: asPlan(result.rows[0]) });
-  } catch (error) { return next(error); }
+  } catch (error) { if (error.status) return res.status(error.status).json({error:error.message}); return next(error); }
 };
 
 export const listResults = async (req, res, next) => {

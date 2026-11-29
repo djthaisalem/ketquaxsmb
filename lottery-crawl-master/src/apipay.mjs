@@ -1,3 +1,4 @@
+import { planPricing } from './plan-pricing.mjs';
 import crypto from 'node:crypto';
 import { isPositiveId, paymentError } from './payment-validation.mjs';
 
@@ -31,6 +32,7 @@ export function createApipayHandlers({ pool, notify = async () => {}, env = proc
       if (!member.rowCount) throw paymentError(403, 'Tài khoản không hoạt động.');
       const plan = (await client.query("SELECT * FROM membership_plans WHERE id=$1 AND status='active' FOR SHARE", [req.body.planId])).rows[0];
       if (!plan || plan.purchase_state !== 'available' || !Number.isSafeInteger(Number(plan.price)) || Number(plan.price) <= 0) throw paymentError(409, 'Gói này chưa mở mua.');
+      plan.price = planPricing(plan).payable_price;
       const pending = await client.query("SELECT 1 FROM payment_requests WHERE member_id=$1 AND status='pending'", [req.memberId]);
       if (pending.rowCount) throw paymentError(409, 'Bạn còn yêu cầu đang chờ đối soát.');
       const existing = await client.query(`SELECT o.*,r.amount,r.status FROM apipay_orders o JOIN payment_requests r ON r.id=o.payment_request_id

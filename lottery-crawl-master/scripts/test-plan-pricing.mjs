@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { planPricing, discountInput } from '../src/plan-pricing.mjs';
+const plan={price:99000,purchase_state:'available',discount_percent:20,discount_ends_on:'2026-11-30'};
+assert.equal(planPricing(plan,new Date('2026-11-30T16:59:59.999Z')).payable_price,79200);
+assert.equal(planPricing(plan,new Date('2026-11-30T17:00:00Z')).payable_price,99000);
+assert.equal(planPricing({...plan,purchase_state:'coming_soon'}).discount_active,false);
+assert.equal(planPricing({...plan,price:1,discount_percent:99},new Date('2026-11-29')).payable_price,1);
+for(const input of [[100,'2026-11-30'],[-1,'2026-11-30'],[1.5,'2026-11-30'],[20,'2026-02-30'],[20,'']]) assert.throws(()=>discountInput(...input));
+assert.deepEqual(discountInput(0,''),{percent:0,end:null});
+console.log('PASS: discount boundaries, Vietnam end-of-day, rounding and validation.');

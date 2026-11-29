@@ -40,6 +40,7 @@ try {
  }
  const migration=await readFile(new URL('../sql/017_apipay.sql',import.meta.url),'utf8');
  await pool.query(migration);await pool.query(migration);checks++;
+ await pool.query(await readFile(new URL('../sql/018_plan_discounts.sql',import.meta.url),'utf8'));
  await pool.query("INSERT INTO cms_users(id,username) VALUES(1,'apipay-fixture-a'),(2,'apipay-fixture-b'),(3,'manual-fixture'),(4,'race-fixture'),(5,'reject-fixture')");
  const appUrl=new URL(process.env.DATABASE_URL);appUrl.searchParams.set('options','-c search_path='+schema+',public');process.env.DATABASE_URL=appUrl.toString();
  const {updatePaymentRequest,listNotifications}=await import('../src/controllers/admin.controller.mjs');
@@ -118,6 +119,12 @@ try {
  check(trial.code===200 && trial.body.granted===false,'Sandbox delivery accepted without fulfillment');
  check(!(await pool.query('SELECT membership_expires_at FROM cms_users WHERE id=2')).rows[0].membership_expires_at,'Sandbox never grants VIP');
  check((await review(sandbox)).code===409,'Manual approval cannot bypass sandbox restriction');
+ env.APIPAY_MODE='live';env.APIPAY_ACCESS_KEY='ak_live_fixture';env.APIPAY_BANK_PUBLIC_ID='bnk_fixture';
+ await pool.query("UPDATE membership_plans SET discount_percent=20,discount_ends_on=(NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date+1 WHERE id=1");
+ const discounted=(await invoke(h.checkout,{memberId:5,body:{planId:1,amount:1}})).body.paymentRequest;
+ check(discounted.amount===79200 && sentAmount==='79200','APIpay uses discounted server amount');
+ check((await invoke(h.webhook,signed({...eventFor(discounted,'promo-tx'),data:{...eventFor(discounted,'promo-tx').data,amount:'99000'}}))).code===422,'APIpay webhook checks discounted amount exactly');
+ check((await invoke(h.webhook,signed(eventFor(discounted,'promo-tx')))).body.granted===true,'Correct discounted payment grants full frozen term');
  env.APIPAY_ENABLED='false';
  check((await invoke(h.checkout,{memberId:1,body:{planId:1}})).code===503,'Off switch blocks checkout');
  console.log(`PASS: ${checks} APIpay checks; provider mocked; isolated database schema only.`);

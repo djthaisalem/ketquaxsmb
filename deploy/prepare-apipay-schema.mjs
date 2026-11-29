@@ -34,6 +34,7 @@ try {
   console.log('Database backup completed.');
  } else if(action==='migrate') {
   await client.query(readFileSync(new URL('../lottery-crawl-master/sql/017_apipay.sql',import.meta.url),'utf8'));
-  console.log('Applied 017_apipay.sql only; users, plans and existing payments retained.');
+  await client.query(readFileSync(new URL('../lottery-crawl-master/sql/018_plan_discounts.sql',import.meta.url),'utf8'));
+  console.log('Applied APIpay and plan discount schemas (017/018); existing prices and accounts retained.');
  } else throw Error('Unknown schema action');
 } catch(error) {await client.query('ROLLBACK').catch(()=>{}); console.error('Database preparation failed:',error.code || 'deployment-error');process.exitCode=1;} finally {await client.end();}

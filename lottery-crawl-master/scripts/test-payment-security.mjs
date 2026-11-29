@@ -51,6 +51,7 @@ try {
   await db.query(await readFile(new URL('../sql/014_vip_package_entitlements.sql', import.meta.url), 'utf8'));
   await db.query(await readFile(new URL('../sql/015_test_memberships.sql', import.meta.url), 'utf8'));
   await db.query(await readFile(new URL('../sql/016_member_identity.sql', import.meta.url), 'utf8'));
+  await db.query(await readFile(new URL('../sql/018_plan_discounts.sql', import.meta.url), 'utf8'));
   await db.query(`INSERT INTO api_settings(setting_key,setting_value) VALUES ('payment_gateways',$1)
     ON CONFLICT(setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value`, [JSON.stringify({vietqr:{enabled:true,bankCode:'VCB',accountNumber:'123456789',accountName:'TEST RECEIVER'},momo:{enabled:true}})]);
 
@@ -263,6 +264,12 @@ try {
   check((await request('POST','/lottery/member/plan-request',{planId:freeCatalog.id,paymentMethod:'vietqr'},trialUser.token)).status===409,'Trial cannot be bought to bypass one-use limit');
   await db.query("UPDATE cms_users SET trial_ends_at=NOW()-INTERVAL '1 second' WHERE id=$1",[trialUser.id]);
   check((await request('GET','/lottery/member/statistics',undefined,trialUser.token)).status===403,'Expired trial statistics locked');
+  for (const path of ['frequency','advanced','numbers','triple-report','strategies','vip-strategies']) {
+    check((await request('GET','/lottery/statistics/'+path,undefined,trialUser.token)).status===403,'Expired trial locks detailed '+path);
+    check((await request('GET','/lottery/statistics/'+path)).status===401,'Guest cannot bypass detailed '+path);
+  }
+  check((await request('GET','/lottery/homepage-highlights')).status===200,'Homepage introduction statistics remain public');
+
   check((await request('GET','/lottery/member/vip-history',undefined,trialUser.token)).status===403,'Expired trial history locked');
   check((await request('GET','/lottery/statistics/vip-strategies?mode=vip2',undefined,trialUser.token)).status===403,'Expired trial VIP2 locked');
   check((await request('POST','/lottery/member/trial',{},trialUser.token)).status===409,'Expired trial cannot be reclaimed');
@@ -356,6 +363,29 @@ try {
   check(messages.every(item=>item.chat_id==='-1000000000000' && !item.text.includes('PaymentTest123!') && !item.text.includes(adminPassword)),'Notifications never contain passwords and use configured admin destination');
   const notificationsSettings=await request('GET','/admin/notifications',undefined,adminToken);
   check(notificationsSettings.body.telegram.enabled===true && !JSON.stringify(notificationsSettings.body).includes('TEST_ONLY_NEVER_SEND'),'Notification settings never reveal bot token');
+  const promoEnd=(await db.query("SELECT ((NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date+1)::text AS day")).rows[0].day;
+  const promoCreated=await request('POST','/admin/plans',{name:'Promo fixture',price:100000,durationDays:7,features:[],discountPercent:20,discountEndsOn:promoEnd},adminToken);
+  check(promoCreated.status===201 && promoCreated.body.plan.payable_price===80000,'CMS creates discount with computed payable price');
+  const savedPromo=await request('PATCH','/admin/plans/'+promoCreated.body.plan.id,{name:'Promo fixture',price:100000,durationDays:7,features:[],status:'active',discountPercent:25,discountEndsOn:promoEnd},adminToken);
+  check(savedPromo.status===200 && savedPromo.body.plan.payable_price===75000,'CMS edit saves discount and updates computed price');
+  await request('PATCH','/admin/plans/'+promoCreated.body.plan.id,{name:'Promo fixture',price:100000,durationDays:7,features:[],status:'active',discountPercent:20,discountEndsOn:promoEnd},adminToken);
+
+  const promoPlan=promoCreated.body.plan;
+  const badPromo=await request('PATCH','/admin/plans/'+promoPlan.id,{name:promoPlan.name,price:100000,durationDays:7,features:[],status:'active',discountPercent:101,discountEndsOn:promoEnd},adminToken);
+  check(badPromo.status===400,'CMS rejects invalid discount');
+  await db.query("UPDATE membership_plans SET plan_key='promo_fixture' WHERE id=$1",[promoPlan.id]);
+  const publicPromo=(await request('GET','/lottery/membership-plans')).body.plans.find(p=>p.id===promoPlan.id);
+  check(publicPromo.price===80000 && publicPromo.original_price===100000 && publicPromo.discount_active,'Frontend catalog exposes discount price and original price');
+  const promoUser=await register('discount_checkout');
+  await db.query("UPDATE api_settings SET setting_value=$1 WHERE setting_key='payment_gateways'",[JSON.stringify({vietqr:{enabled:true,bankCode:'VCB',accountNumber:'123456789',accountName:'FIXTURE'}})]);
+  const discounted=await request('POST','/lottery/member/plan-request',{planId:promoPlan.id,paymentMethod:'vietqr',amount:1,discountPercent:99},promoUser.token);
+  check(discounted.status===200 && discounted.body.paymentRequest.amount===80000,'Manual payment ignores client price and applies server discount');
+  await db.query("UPDATE membership_plans SET discount_ends_on=(NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date-1 WHERE id=$1",[promoPlan.id]);
+  const afterPromo=(await request('GET','/lottery/membership-plans')).body.plans.find(p=>p.id===promoPlan.id);
+  check(afterPromo.price===100000 && !afterPromo.discount_active,'Expired promotion restores catalog price');
+  const expiredCheckout=await request('POST','/lottery/member/plan-request',{planId:promoPlan.id,paymentMethod:'vietqr'},promoUser.token);
+  check(expiredCheckout.body.paymentRequest.amount===100000 && expiredCheckout.body.paymentRequest.id!==discounted.body.paymentRequest.id,'New order after expiry uses original price');
+  check((await db.query('SELECT amount FROM payment_requests WHERE id=$1',[discounted.body.paymentRequest.id])).rows[0].amount===80000,'Previously created order retains quoted amount');
   let limited;
   for (let i=0;i<21;i++) limited=await request('POST','/lottery/member/register',{});
   check(limited.status===429,'Registration flood limited');

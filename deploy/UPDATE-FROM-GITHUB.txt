@@ -4,8 +4,11 @@ Run deploy/install-latest.ps1 -ProjectRoot C:\sites\ketquaxsmb.
 The installer stages and builds frontend before stopping only ketquaxsmb,
 backs up source/build, installs cumulative fixes including APIpay and VIP history date filters, and checks health.
 It restores source/build on failure. It retains .env and database contents.
-Only additive SQL 017 (APIpay) is applied, after a full database backup.
+Only additive SQL 017 (APIpay) and 018 (discount fields) are applied, after a full database backup.
 No price changes, test-account resets or backtests are started.
 APIpay stays off unless its environment settings explicitly enable it.
 The local-data v7 ZIP is separate and must never be committed to Git.
 VPS Node runtime and matching v3 backend dependencies must already exist.
+
+CMS > Member packages supports 0-99% discounts with an inclusive Vietnam end date.
+Detailed statistics require active trial/paid access; homepage highlights stay public.

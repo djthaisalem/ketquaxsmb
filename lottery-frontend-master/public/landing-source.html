@@ -269,7 +269,8 @@
             background: rgba(14, 165, 233, 0.3);
             color: #fff;
         }
-    </style>
+    .plan-promo-badge{display:inline-flex;align-items:center;gap:5px;width:max-content;max-width:100%;padding:4px 9px;margin:0 0 10px;border:1px solid #facc15;border-radius:7px;background:linear-gradient(110deg,#7c2d12,#854d0e);color:#fef08a;font-size:13px;font-weight:900;box-shadow:0 0 12px #facc1526}.plan-promo-badge small{font-size:10px;color:#fef3c7}
+</style>
 
     <!-- Schema.org JSON-LD -->
     
@@ -1310,11 +1311,13 @@ function planSavings(plan, plans) {
     percent: ((reference - Number(plan.price)) * 100 / reference).toFixed(1).replace('.', ',') };
 }
   const price = (value) => Number(value) === 0 ? 'Miễn phí' : `${new Intl.NumberFormat('vi-VN').format(Number(value))}đ`;
-  fetch('/api/lottery/membership-plans').then((response) => response.ok ? response.json() : Promise.reject()).then(({ plans }) => {
+  function refreshPlans() { return fetch('/api/lottery/membership-plans').then((response) => response.ok ? response.json() : Promise.reject()).then(({ plans }) => {
     if (!plans?.length) return;
     grid.dataset.count = plans.length === 4 ? '4' : plans.length === 6 ? '6' : String(plans.length);
-    grid.innerHTML = plans.map((plan) => `<article class="price-card glass rounded-2xl p-6 lg:p-8 border border-white/10 relative flex flex-col"><div class="mb-6"><h3 class="text-lg font-semibold text-primary-300 mb-2">${escapeHtml(plan.name)}</h3><div class="flex items-baseline gap-1"><span class="text-4xl font-bold text-white">${plan.purchase_state === 'coming_soon' ? 'Coming soon' : price(plan.price)}</span></div><p class="text-sm text-slate-500 mt-2">Thời hạn ${plan.duration_months ? plan.duration_months + ' tháng' : plan.duration_days + ' ngày'}</p></div>${planSavings(plan, plans) ? `<span class="plan-savings">Tiết kiệm ~${planSavings(plan, plans).percent}%</span>` : ''}<details class="plan-features" ${window.matchMedia('(max-width:680px)').matches ? '' : 'open'}><summary>Quyền lợi gói</summary><ul class="space-y-3 mb-8 flex-1">${(plan.features || []).map((feature) => `<li class="flex items-center gap-3 text-sm text-slate-300"><svg class="w-5 h-5 text-primary-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>${escapeHtml(feature)}</li>`).join('')}</ul></details><a ${plan.purchase_state === 'coming_soon' ? 'aria-disabled="true"' : 'href="/app?tab=strategy"'} class="block text-center w-full py-3 rounded-xl bg-gradient-to-r from-primary-600 to-primary-500 text-white font-semibold hover:from-primary-500 hover:to-primary-400 transition-all">${plan.purchase_state === 'coming_soon' ? 'Coming soon — chưa mở mua' : plan.purchase_state === 'trial' ? 'Dùng thử 3 ngày' : 'Đăng ký gói'}</a></article>`).join('');
-  }).catch(() => {});
+    grid.innerHTML = plans.map((plan) => `<article class="price-card glass rounded-2xl p-6 lg:p-8 border border-white/10 relative flex flex-col"><div class="mb-6"><h3 class="text-lg font-semibold text-primary-300 mb-2">${escapeHtml(plan.name)}</h3><div class="flex items-baseline gap-1"><span class="text-4xl font-bold text-white">${plan.purchase_state === 'coming_soon' ? 'Coming soon' : price(plan.price)}</span>${plan.discount_active ? `<del class="text-xs text-slate-400 ml-2">${price(plan.original_price)}</del>` : ''}</div><p class="text-sm text-slate-500 mt-2">Thời hạn ${plan.duration_months ? plan.duration_months + ' tháng' : plan.duration_days + ' ngày'}</p></div>${plan.discount_active ? `<span class="plan-promo-badge">−${Number(plan.discount_percent)}% <small>· đến ${escapeHtml(String(plan.discount_ends_on).split('-').reverse().join('/'))}</small></span>` : planSavings(plan, plans) ? `<span class="plan-savings">Tiết kiệm ~${planSavings(plan, plans).percent}%</span>` : ''}<details class="plan-features" ${window.matchMedia('(max-width:680px)').matches ? '' : 'open'}><summary>Quyền lợi gói</summary><ul class="space-y-3 mb-8 flex-1">${(plan.features || []).map((feature) => `<li class="flex items-center gap-3 text-sm text-slate-300"><svg class="w-5 h-5 text-primary-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>${escapeHtml(feature)}</li>`).join('')}</ul></details><a ${plan.purchase_state === 'coming_soon' ? 'aria-disabled="true"' : 'href="/app?tab=strategy"'} class="block text-center w-full py-3 rounded-xl bg-gradient-to-r from-primary-600 to-primary-500 text-white font-semibold hover:from-primary-500 hover:to-primary-400 transition-all">${plan.purchase_state === 'coming_soon' ? 'Coming soon — chưa mở mua' : plan.purchase_state === 'trial' ? 'Dùng thử 3 ngày' : 'Đăng ký gói'}</a></article>`).join('');
+  }).catch(() => {}); }
+  refreshPlans();
+  setInterval(() => { if (!document.hidden) refreshPlans(); }, 60000);
 })();
 </script>
 <link rel="stylesheet" href="/typography.css">

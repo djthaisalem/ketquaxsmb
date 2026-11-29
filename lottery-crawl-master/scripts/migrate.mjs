@@ -26,6 +26,7 @@ try {
   await client.query(await readFile(new URL('../sql/014_vip_package_entitlements.sql', import.meta.url), 'utf8'));
   await client.query(await readFile(new URL('../sql/015_test_memberships.sql', import.meta.url), 'utf8'));
   await client.query(await readFile(new URL('../sql/017_apipay.sql', import.meta.url), 'utf8'));
+  await client.query(await readFile(new URL('../sql/018_plan_discounts.sql', import.meta.url), 'utf8'));
   console.log('Đã tạo schema PostgreSQL.');
 } finally {
   await client.end();
