@@ -8,7 +8,7 @@ import {tokenHash} from '../src/member-devices.mjs';
 config();
 if(!['localhost','127.0.0.1','[::1]'].includes(new URL(process.env.DATABASE_URL).hostname))throw Error('Local database required');
 const schema='google_test_'+process.pid+'_'+Date.now(),admin=new pg.Client({connectionString:process.env.DATABASE_URL});
-let pool,checks=0,ip=0,calls=0,notifications=0,exchange,providerFails=false;
+let pool,checks=0,ip=0,calls=0,notifications=0,notificationText='',exchange,providerFails=false;
 const check=(ok,label)=>{assert.ok(ok,label);checks++;};
 const env={GOOGLE_AUTH_ENABLED:'true',SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture',GOOGLE_AUTH_ORIGINS:'http://localhost:4000'},origin='http://localhost:4000';
 const fixture=(email='new@example.invalid')=>{const id=crypto.randomUUID();return{id,email,email_confirmed_at:'2026-01-01',identities:[{provider:'google',identity_data:{email,email_verified:true,sub:'google-'+id}}]};};
@@ -23,7 +23,7 @@ try{
  CREATE TABLE member_devices(member_id BIGINT,device_hash TEXT,first_ip TEXT,last_ip TEXT,user_agent TEXT,last_seen TIMESTAMPTZ DEFAULT NOW(),PRIMARY KEY(member_id,device_hash));
  CREATE TABLE member_sessions(member_id BIGINT PRIMARY KEY,token_hash TEXT,device_hash TEXT,expires_at TIMESTAMPTZ);`);
  await pool.query(await readFile(new URL('../sql/021_google_auth.sql',import.meta.url),'utf8'));
- const h=createGoogleHandlers({pool,env,fetcher,notify:()=>{notifications++;},memberRecord:async id=>(await pool.query('SELECT * FROM cms_users WHERE id=$1',[id])).rows[0]});
+ const h=createGoogleHandlers({pool,env,fetcher,notify:message=>{notifications++;notificationText=message;},memberRecord:async id=>(await pool.query('SELECT * FROM cms_users WHERE id=$1',[id])).rows[0]});
  check(!googleConfig({}).enabled,'Disabled by default');check(!googleConfig({...env,SUPABASE_URL:'https://evil.invalid'}).enabled,'Unknown host rejected');
  assert.throws(()=>googleIdentity({...user,email_confirmed_at:null}));checks++;
  const bad=fixture();bad.identities[0].identity_data.email_verified=false;assert.throws(()=>googleIdentity(bad));checks++;
@@ -36,7 +36,7 @@ try{
  check(exchange.auth_code==='valid-code' && crypto.createHash('sha256').update(exchange.code_verifier).digest('base64url')===url.searchParams.get('code_challenge'),'Server PKCE exchange matches challenge');
  const cookies=Object.entries(callback.cookies).map(([k,v])=>k+'='+v.value).join('; ');
  const complete=await invoke(h.complete,req({headers:{cookie:cookies}}));check(complete.status===200,'Local session issued');
- const member=complete.body.member;check(member.email===user.email && member.membership_plan_id===null && member.trial_started_at===null,'No automatic VIP or trial');check(notifications===1,'Registration notifies');
+ const member=complete.body.member;check(member.email===user.email && member.membership_plan_id===null && member.trial_started_at===null,'No automatic VIP or trial');check(notifications===1,'Registration notifies');check(notificationText.includes('Email: '+user.email) && notificationText.includes('#'+member.id),'Registration notification identifies member by verified email and ID');
  const beforeCalls=calls;check((await invoke(h.callback,req({query:{code:'replay'},headers:{cookie:'xsmb_google_attempt='+state}}))).url.includes('google=failed'),'State one-time');check(calls===beforeCalls,'Replay never calls provider');
  check((await invoke(h.complete,req({headers:{cookie:cookies},get:()=> 'https://evil.invalid'}))).status===403,'Foreign origin cannot retrieve session');
  const identity=googleIdentity(user);await pool.query("UPDATE cms_users SET membership_plan_id=9,membership_expires_at='2027-01-01' WHERE id=$1",[member.id]);

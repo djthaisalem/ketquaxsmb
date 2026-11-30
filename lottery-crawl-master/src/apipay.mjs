@@ -1,3 +1,4 @@
+import { paymentMessage } from './telegram-messages.mjs';
 import { memberCheckoutPrice } from './plan-pricing.mjs';
 import crypto from 'node:crypto';
 import { isPositiveId, paymentError } from './payment-validation.mjs';
@@ -84,13 +85,13 @@ export function createApipayHandlers({ pool, notify = async () => {}, env = proc
     if (!data || data.type !== 'IN' || data.bankAccountPublicId !== cfg.bankId || amountValue(data.amount) === null ||
       typeof data.transactionId !== 'string' || !data.transactionId.trim() || data.transactionId.length > 200 ||
       typeof data.content !== 'string' || !/^XSMB[A-F0-9]{8}$/.test(data.content)) return res.status(422).json({ error: 'Giao dịch không khớp định dạng hoặc tài khoản nhận.' });
-    let client, granted = false, orderId;
+    let client, granted = false, orderId, notification;
     try {
       client = await pool.connect(); await client.query('BEGIN');
       const identity = (await client.query(`SELECT r.member_id FROM apipay_orders o JOIN payment_requests r ON r.id=o.payment_request_id WHERE o.content=$1`, [data.content])).rows[0];
       if (!identity) { await client.query('ROLLBACK'); return res.json({ received: true, unmatched: true }); }
-      const member = (await client.query('SELECT id,status FROM cms_users WHERE id=$1 FOR UPDATE', [identity.member_id])).rows[0];
-      const order = (await client.query(`SELECT o.*,r.member_id,r.plan_id,r.amount,r.status,r.plan_duration_days,r.plan_duration_months FROM apipay_orders o JOIN payment_requests r ON r.id=o.payment_request_id WHERE o.content=$1 FOR UPDATE OF o,r`, [data.content])).rows[0];
+      const member = (await client.query('SELECT id,status,username,email,phone FROM cms_users WHERE id=$1 FOR UPDATE', [identity.member_id])).rows[0];
+      const order = (await client.query(`SELECT o.*,r.member_id,r.plan_id,r.amount,r.status,r.plan_duration_days,r.plan_duration_months,p.name AS plan_name FROM apipay_orders o JOIN payment_requests r ON r.id=o.payment_request_id JOIN membership_plans p ON p.id=r.plan_id WHERE o.content=$1 FOR UPDATE OF o,r`, [data.content])).rows[0];
       if (order.bank_public_id !== data.bankAccountPublicId || order.sandbox !== cfg.sandbox || Number(order.amount) !== amountValue(data.amount)) throw paymentError(422, 'Thông tin giao dịch không khớp đơn.');
       orderId = order.payment_request_id;
       if (order.transaction_id) {
@@ -113,6 +114,7 @@ export function createApipayHandlers({ pool, notify = async () => {}, env = proc
         [order.plan_id, order.plan_duration_days, order.member_id, order.plan_duration_months]);
         await client.query("UPDATE payment_requests SET status='approved',reviewed_by='apipay-webhook',reviewed_at=NOW(),updated_at=NOW() WHERE id=$1", [orderId]);
         granted = true;
+        notification = paymentMessage({id:orderId,memberId:member.id,username:member.username,email:member.email,phone:member.phone,planName:order.plan_name,amount:order.amount,code:order.content,method:'APIpay',confirmed:true});
       }
       await client.query('UPDATE apipay_orders SET transaction_id=$1,paid_at=NOW() WHERE payment_request_id=$2', [data.transactionId, orderId]);
       await client.query('COMMIT');
@@ -120,7 +122,7 @@ export function createApipayHandlers({ pool, notify = async () => {}, env = proc
       if (client) await client.query('ROLLBACK').catch(() => {});
       return res.status(error.status || (error.code === '23505' ? 409 : 503)).json({ error: error.status ? error.message : 'Chưa đối soát được giao dịch.' });
     } finally { client?.release(); }
-    if (granted) void Promise.resolve().then(() => notify(`APIpay đã xác nhận thanh toán #${orderId}. Đã kích hoạt gói VIP.`)).catch(() => {});
+    if (granted) void Promise.resolve().then(() => notify(notification)).catch(() => {});
     return res.json({ received: true, sandbox: cfg.sandbox, granted });
   };
   return { checkout, status, webhook };

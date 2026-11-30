@@ -368,9 +368,9 @@ try {
   check(concurrentIdentity.filter(r=>r.status===201).length===1 && concurrentIdentity.filter(r=>r.status===409).length===2,'Concurrent duplicate registration blocked');
   await new Promise(resolve=>setTimeout(resolve,50));
   const messages=output.split(/\r?\n/).filter(line=>line.startsWith('TGTEST ')).map(line=>JSON.parse(line.slice(7)));
-  check(messages.filter(item=>item.text.startsWith('Thành viên đăng ký mới') && item.text.includes('payment_alice@example.invalid')).length===1,'Registration notification once despite duplicate identity');
-  check(messages.filter(item=>item.text.startsWith('Thành viên đăng ký mới') && item.text.includes('race@example.invalid')).length===1,'Concurrent registration sends one notification');
-  const paymentMessages=messages.filter(item=>item.text.startsWith('Yêu cầu thanh toán mới #'));
+  check(messages.filter(item=>item.text.startsWith('🎉 Thành viên đăng ký mới') && item.text.includes('payment_alice@example.invalid')).length===1,'Registration notification once despite duplicate identity');
+  check(messages.filter(item=>item.text.startsWith('🎉 Thành viên đăng ký mới') && item.text.includes('race@example.invalid')).length===1,'Concurrent registration sends one notification');
+  const paymentMessages=messages.filter(item=>item.text.startsWith('💳 Yêu cầu thanh toán mới #'));
   check(paymentMessages.length>0,'Payment submit notifies Telegram');
   check(new Set(paymentMessages.map(item=>item.text.split('\n')[0])).size===paymentMessages.length,'Duplicate payment submits do not duplicate Telegram notifications');
   check(messages.every(item=>item.chat_id==='-1000000000000' && !item.text.includes('PaymentTest123!') && !item.text.includes(adminPassword)),'Notifications never contain passwords and use configured admin destination');

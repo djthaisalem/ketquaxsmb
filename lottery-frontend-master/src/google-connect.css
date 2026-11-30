@@ -1,0 +1,14 @@
+.google-connect-wrap{width:100%;margin-top:16px}
+.google-connect-divider{display:flex;align-items:center;gap:12px;margin-bottom:14px;color:#94a3b8;font-size:12px}
+.google-connect-divider::before,.google-connect-divider::after{content:"";height:1px;flex:1;background:rgba(148,163,184,.18)}
+.app-shell button.google-connect{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:8px 14px;border:1px solid rgba(56,189,248,.3);border-radius:12px;background:linear-gradient(135deg,#172d46,#122036);color:#eaf6ff;font-family:inherit;font-size:14px;font-weight:600;line-height:1.4;cursor:pointer;box-shadow:0 3px 12px rgba(2,6,23,.14);transition:border-color .18s,background .18s,box-shadow .18s}
+.app-shell button.google-connect:hover:not(:disabled){border-color:#38bdf8;background:linear-gradient(135deg,#1b3b58,#152a43);box-shadow:0 0 0 3px rgba(56,189,248,.08)}
+.app-shell button.google-connect:focus-visible{outline:2px solid #7dd3fc;outline-offset:3px}
+.app-shell button.google-connect:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}
+.google-connect-icon{display:grid;place-items:center;flex:0 0 32px;height:32px;border-radius:8px;background:#fff}
+.google-connect-label{flex:1;text-align:center;font-size:14px;font-weight:600}
+.google-connect-arrow{flex:0 0 20px;color:#7dd3fc;font-size:20px;line-height:1}
+.google-connect-spinner{flex:0 0 16px;width:16px;height:16px;margin:0 2px;border:2px solid rgba(125,211,252,.25);border-top-color:#7dd3fc;border-radius:50%;animation:google-connect-spin .8s linear infinite}
+@keyframes google-connect-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.app-shell button.google-connect{transition:none}.google-connect-spinner{animation:none}}
+@media(max-width:480px){.app-shell button.google-connect{gap:8px;padding:8px 12px}.google-connect-label{font-size:13px}}

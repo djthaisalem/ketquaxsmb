@@ -1,3 +1,4 @@
+import { registrationMessage } from './telegram-messages.mjs';
 import crypto from 'node:crypto';
 import { issueMemberSession, tokenHash, deviceHash } from './member-devices.mjs';
 import { allowLoginAttempt, recordLoginFailure } from './auth-security.mjs';
@@ -88,10 +89,11 @@ export function createGoogleHandlers({pool,memberRecord,notify=()=>{},env=proces
         const session=await request('/token?grant_type=pkce',{method:'POST',body:JSON.stringify({auth_code:req.query.code,code_verifier:attempt.verifier})});
         if(!session.access_token) throw fail(401,'Thiếu xác nhận Google.');
         const user=await request('/user',{headers:{Authorization:'Bearer '+session.access_token}});
-        const result=await resolveGoogleMember(pool,googleIdentity(user),config().url,attempt,req);
+        const identity=googleIdentity(user);
+        const result=await resolveGoogleMember(pool,identity,config().url,attempt,req);
         const token=await issueMemberSession(pool,req,res,result.memberId);
         res.cookie(loginCookie,token,{...options(req),maxAge:120000});
-        if(result.created) void Promise.resolve(notify('Thành viên đăng ký mới qua Google #'+result.memberId)).catch(()=>{});
+        if(result.created) void Promise.resolve(notify(registrationMessage({id:result.memberId,username:identity.email,email:identity.email,fullName:user.user_metadata?.full_name,method:'Google'}))).catch(()=>{});
         return res.redirect(303,destination+'?google=success');
       }catch(error){
         const code=error.code==='23505' ? 'existing_account' : error.status===409 ? 'link_required' : error.status===403 ? 'blocked' : 'failed';

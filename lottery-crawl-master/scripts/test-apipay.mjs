@@ -13,7 +13,7 @@ const admin = new pg.Client({ connectionString: process.env.DATABASE_URL });
 let pool, appPool, checks = 0;
 const check = (v, message) => { assert.ok(v, message); checks++; };
 const env = { APIPAY_ENABLED:'true', APIPAY_MODE:'live', APIPAY_ACCESS_KEY:'ak_live_fixture', APIPAY_SECRET_KEY:'fixture_secret', APIPAY_BANK_PUBLIC_ID:'bnk_fixture', APIPAY_WEBHOOK_SECRET:'fixture_webhook_secret' };
-let notifications = 0, requests = 0, sentAmount;
+let notifications = 0, requests = 0, sentAmount, notificationText;
 const fetcher = async (url, opts) => {
   check(url === 'https://app.apipay.vn/v1/client/payment-requests', 'Pinned API host');
   check(opts.headers.Authorization === 'Bearer '+Buffer.from(`${env.APIPAY_ACCESS_KEY}:${env.APIPAY_SECRET_KEY}`).toString('base64'), 'Documented auth');
@@ -48,7 +48,7 @@ try {
  appPool=(await import('../src/db.mjs')).default;
  const review=(order,status='approved')=>invoke(updatePaymentRequest,{params:{id:order.id},body:{status},admin:{username:'fixture-admin'}});
  await pool.query("INSERT INTO membership_plans(id,name,price,duration_days,purchase_state) VALUES(1,'Fixture week',99000,7,'available'),(2,'Fixture future',999000,180,'coming_soon')");
- const h=createApipayHandlers({pool,env,fetcher,notify:async()=>{notifications++;}});
+ const h=createApipayHandlers({pool,env,fetcher,notify:async message=>{notifications++;notificationText=message;}});
  check(!apipayConfig({}).enabled,'Disabled by default');
  check(!apipayConfig({...env,APIPAY_ACCESS_KEY:'ak_test_wrong'}).enabled,'Wrong key mode rejected');
  check(!validApipaySignature(Buffer.from('{}'),'ab',env.APIPAY_WEBHOOK_SECRET),'Malformed signature rejected');
@@ -76,6 +76,7 @@ try {
  await invoke(h.webhook,signed(event));
  check((await pool.query('SELECT membership_expires_at FROM cms_users WHERE id=1')).rows[0].membership_expires_at.getTime()===paid.getTime(),'Replay does not extend term');
  check(notifications===1,'One confirmed-payment notification');
+ check(notificationText.includes('✅ Thanh toán thành công') && notificationText.includes('👤 Tài khoản: apipay-fixture-a') && notificationText.includes('📦 Gói: Fixture week') && notificationText.includes('99.000đ'),'APIpay notification identifies member, plan and paid amount');
  const app=express();app.post('/webhook',express.raw({type:'*/*'}),h.webhook);app.use(express.json());
  const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});
  try {

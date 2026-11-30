@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { registrationMessage, paymentMessage } from '../src/telegram-messages.mjs';
+const now=new Date('2026-11-30T09:30:00Z');
+const google=registrationMessage({id:12,username:'user@example.com',email:'user@example.com',method:'Google',fullName:'Tên thử\nGiả mạo dòng mới'},now);
+assert(google.startsWith('🎉 Thành viên đăng ký mới #12'));
+assert(google.includes('📧 Email: user@example.com'));
+assert(google.includes('🔐 Đăng ký qua: Google'));
+assert(google.includes('16:30') && google.includes('Giờ Việt Nam'));
+assert(!google.includes('\nGiả mạo'));
+const phone=registrationMessage({id:13,username:'0912345678',phone:'0912345678',method:'SĐT'},now);
+assert(phone.includes('📱 SĐT: 0912345678') && !phone.includes('Email:') && !phone.includes('undefined'));
+const fields={id:24,memberId:12,username:'user@example.com',email:'user@example.com',planName:'Gói 1 tháng',amount:349000,code:'XSMB12345678',method:'APIpay'};
+const pending=paymentMessage(fields,now),confirmed=paymentMessage({...fields,confirmed:true},now);
+assert(pending.startsWith('💳 Yêu cầu thanh toán mới #24') && pending.includes('chưa xác nhận tiền vào'));
+assert(confirmed.startsWith('✅ Thanh toán thành công #24') && confirmed.includes('gia hạn VIP'));
+for(const message of [pending,confirmed]) for(const value of ['📧 Email: user@example.com','🆔 Mã thành viên: #12','📦 Gói: Gói 1 tháng','349.000đ','XSMB12345678','🌐 ketquaxsmb.online']) assert(message.includes(value));
+console.log('PASS: Telegram identity, icons, payment statuses, Vietnam time and newline sanitization');

@@ -1,3 +1,4 @@
+import { registrationMessage, paymentMessage } from '../telegram-messages.mjs';
 import { buildVipResultPayload } from '../vip-result-history.mjs';
 import { issueMemberSession, deviceHash, tokenHash, DEVICE_LIMIT_MESSAGE } from '../member-devices.mjs';
 import { planPricing, memberCheckoutPrice } from '../plan-pricing.mjs';
@@ -104,7 +105,7 @@ export const registerMember = async (req, res, next) => {
     const passwordHash = await hashPassword(password);
     const created = await pool.query(`INSERT INTO cms_users (username, email, phone, password_hash, role, status)
       VALUES ($1, $2, $3, $4, 'member', 'active') RETURNING id`, [username, email, phone, passwordHash]);
-    void notifyTelegram(`Thành viên đăng ký mới #${created.rows[0].id}\nTài khoản: ${username}`);
+    void notifyTelegram(registrationMessage({id:created.rows[0].id,username,email,phone,method:email?'Email':'SĐT'}));
     const token = await issueMemberSession(pool,req,res,created.rows[0].id);
     return res.status(201).json({ token, member: await memberRecord(created.rows[0].id) });
   } catch (error) {
@@ -254,7 +255,7 @@ export const submitPaymentRequest = async (req, res, next) => {
     const owner = await client.query("SELECT id FROM cms_users WHERE id = $1 AND status = 'active' FOR UPDATE", [req.memberId]);
     if (!owner.rowCount) throw paymentError(403, 'Tài khoản không còn hoạt động.');
     const request = await client.query(`SELECT r.id, r.transaction_code, r.payment_method, r.amount, r.status, r.plan_id,
-      p.name AS plan_name, u.username FROM payment_requests r
+      p.name AS plan_name, u.username, u.email, u.phone, r.member_id FROM payment_requests r
       JOIN membership_plans p ON p.id = r.plan_id JOIN cms_users u ON u.id = r.member_id
       WHERE r.id = $1 AND r.member_id = $2 FOR UPDATE OF r`, [req.params.id, req.memberId]);
     if (!request.rowCount) throw paymentError(404, 'Không tìm thấy yêu cầu thanh toán.');
@@ -268,7 +269,7 @@ export const submitPaymentRequest = async (req, res, next) => {
     await client.query("UPDATE payment_requests SET status = 'pending', updated_at = NOW() WHERE id = $1 AND status = 'draft'", [payment.id]);
     await client.query("UPDATE cms_users SET pending_membership_plan_id=(SELECT plan_id FROM payment_requests WHERE member_id=$1 AND status='pending' ORDER BY created_at DESC,id DESC LIMIT 1),updated_at=NOW() WHERE id=$1",[req.memberId]);
     await client.query('COMMIT');
-    void notifyTelegram(`Yêu cầu thanh toán mới #${payment.id}\nMã giao dịch: ${payment.transaction_code}\nUser: ${payment.username}\nGói: ${payment.plan_name}\nSố tiền: ${Number(payment.amount).toLocaleString('vi-VN')}đ\nThanh toán: ${paymentLabels[payment.payment_method]}`);
+    void notifyTelegram(paymentMessage({id:payment.id,memberId:payment.member_id,username:payment.username,email:payment.email,phone:payment.phone,planName:payment.plan_name,amount:payment.amount,code:payment.transaction_code,method:paymentLabels[payment.payment_method]}));
     return res.json({ ok: true, status: 'pending' });
   } catch (error) {
     if (client) await client.query('ROLLBACK').catch(() => {});
