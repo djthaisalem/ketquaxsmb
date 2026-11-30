@@ -1,5 +1,37 @@
 import pool from '../db.mjs';
 const shift=(date,days)=>new Date(Date.parse(date+'T00:00:00Z')+days*86400000).toISOString().slice(0,10);
+export function bestDailyPerformance(prizes) {
+  const byDate = new Map();
+  for (const row of prizes) {
+    if (!byDate.has(row.date)) byDate.set(row.date, []);
+    byDate.get(row.date).push(row);
+  }
+  const complete = [...byDate].filter(([,rows]) => {
+    const numbers=rows.flatMap(row=>row.numbers.map(String));
+    return numbers.length===27 && numbers.every(number=>/^\d{2,5}$/.test(number));
+  }).sort(([a],[b])=>a.localeCompare(b));
+  const latest=complete.at(-1);
+  if (!latest) return null;
+  const names={all:'Toàn bộ giải',db:'Đặc biệt',g1:'Giải nhất',g2:'Giải nhì',g3:'Giải ba',g4:'Giải tư',g5:'Giải năm',g6:'Giải sáu',g7:'Giải bảy'};
+  let best=null;
+  for (const days of [7,30]) {
+    const from=shift(latest[0],1-days),selected=complete.filter(([date])=>date>=from);
+    if (selected.length<5) continue;
+    for (const [prizeCode,prizeLabel] of Object.entries(names)) {
+      const values=selected.map(([,rows])=>new Set(rows.filter(row=>prizeCode==='all' || row.prize_code===prizeCode).flatMap(row=>row.numbers.map(number=>String(number).slice(-2)))));
+      const latestNumbers=[...values.at(-1)].sort();
+      const choices=latestNumbers.map(number=>[number]);
+      for(let i=0;i<latestNumbers.length;i++)for(let j=i+1;j<latestNumbers.length;j++)choices.push([latestNumbers[i],latestNumbers[j]]);
+      for (const numbers of choices) {
+        const hitDays=values.filter(set=>numbers.some(number=>set.has(number))).length;
+        const candidate={numbers,prizeCode,prizeLabel,days,from,to:latest[0],drawDays:values.length,hitDays,rate:Math.round(hitDays*1000/values.length)/10,rule:numbers.length===2?'Ít nhất 1 số trong cặp xuất hiện; không phải xiên':'Số xuất hiện trong kỳ'};
+        const better=!best || hitDays*best.drawDays>best.hitDays*values.length || (hitDays*best.drawDays===best.hitDays*values.length && (values.length>best.drawDays || (values.length===best.drawDays && (numbers.length<best.numbers.length || (numbers.length===best.numbers.length && best.prizeCode==='all' && prizeCode!=='all')))));
+        if (better) best=candidate;
+      }
+    }
+  }
+  return best;
+}
 export function summarizeLotoHighlights(prizes) {
   const byDate=new Map();
   for(const row of prizes){
@@ -35,13 +67,13 @@ export function summarizeLotoHighlights(prizes) {
   }
   return {latestDate:latest.date,uniqueNumbers:latestCounts.size,
     repeated:[...latestCounts].filter(([,hits])=>hits>1).map(([number,hits])=>({number,hits})).sort((a,b)=>b.hits-a.hits||a.number.localeCompare(b.number)),
-    highlight,periods,pairs:[...pairs].map(([key,hitDays])=>({numbers:key.split('-'),hitDays,samples:selected.length,rate:percent(hitDays,selected.length)}))
+    highlight,bestPerformance:bestDailyPerformance(prizes),periods,pairs:[...pairs].map(([key,hitDays])=>({numbers:key.split('-'),hitDays,samples:selected.length,rate:percent(hitDays,selected.length)}))
       .sort((a,b)=>b.hitDays-a.hitDays||a.numbers.join('').localeCompare(b.numbers.join(''))).slice(0,3),
     note:'Tỷ lệ xuất hiện = số kỳ có số đó / số kỳ đủ kết quả. Một kỳ có nhiều nháy vẫn chỉ tính một kỳ xuất hiện. Thống kê quá khứ không phải xác suất trúng kỳ tiếp theo.'};
 }
 export async function homepageHighlights(_req,res,next){
   try {
-    const [result,history]=await Promise.all([pool.query(`SELECT draw_date::text AS date,numbers FROM lottery_prizes
+    const [result,history]=await Promise.all([pool.query(`SELECT draw_date::text AS date,prize_code,numbers FROM lottery_prizes
       WHERE draw_date BETWEEN (SELECT MAX(draw_date)-29 FROM lottery_draws) AND (SELECT MAX(draw_date) FROM lottery_draws)
       ORDER BY draw_date,prize_code`),pool.query('SELECT MIN(draw_date)::text AS first_date,MAX(draw_date)::text AS last_date FROM lottery_draws')]);
     return res.json({...summarizeLotoHighlights(result.rows),history:history.rows[0]});

@@ -57,6 +57,15 @@
     ]
   },
   {
+    "path": "lottery-crawl-master/scripts/test-homepage-highlights.mjs",
+    "sha256": "4dc96c04c404e560e13eb4dc90368b3f4c64448cdd35f626ff08618f16496748",
+    "before": "2e907ca91b6e29ff154c01c8afedbacff2634e3c65f7e24123b28f6d7308ab5c",
+    "allowedBefore": [
+      "2e907ca91b6e29ff154c01c8afedbacff2634e3c65f7e24123b28f6d7308ab5c",
+      "4dc96c04c404e560e13eb4dc90368b3f4c64448cdd35f626ff08618f16496748"
+    ]
+  },
+  {
     "path": "lottery-crawl-master/scripts/test-member-history-filter.mjs",
     "sha256": "4f2a9466eacd316e0acbc458561a8d1ed8c30e4f3a06a17378cfe495ee490e90",
     "before": null,
@@ -157,9 +166,10 @@
   },
   {
     "path": "lottery-crawl-master/src/controllers/homepage-highlights.mjs",
-    "sha256": "61ac8341abe78aed91f9b1f083fec554fe63c69bb6b9a78ea4b0799eca88a7f3",
+    "sha256": "12390d42ccec4e0ed857a99875ea19e32bcffeb32918cce6c6fdc91b9b40cb44",
     "before": "9704738e7acac5e8622f734ca5464380ac0cfed16e3e5b8f972dfdee16918b92",
     "allowedBefore": [
+      "12390d42ccec4e0ed857a99875ea19e32bcffeb32918cce6c6fdc91b9b40cb44",
       "61ac8341abe78aed91f9b1f083fec554fe63c69bb6b9a78ea4b0799eca88a7f3",
       "9704738e7acac5e8622f734ca5464380ac0cfed16e3e5b8f972dfdee16918b92"
     ]
@@ -310,30 +320,33 @@
   },
   {
     "path": "lottery-frontend-master/index.html",
-    "sha256": "58c41660cfcadc6b1ce3c681c13b13c67db3865419162a657c6d8efffd86ff18",
+    "sha256": "df2e96a5d4769f0c3556578352983fc1b9ef3e576c365b5816368e2c1d4805ba",
     "before": "c9d7fec5a5e52ba789863a53c4696e81d400f7f7c7f970ce2eeae2e2fa444b37",
     "allowedBefore": [
       "58c41660cfcadc6b1ce3c681c13b13c67db3865419162a657c6d8efffd86ff18",
-      "c9d7fec5a5e52ba789863a53c4696e81d400f7f7c7f970ce2eeae2e2fa444b37"
+      "c9d7fec5a5e52ba789863a53c4696e81d400f7f7c7f970ce2eeae2e2fa444b37",
+      "df2e96a5d4769f0c3556578352983fc1b9ef3e576c365b5816368e2c1d4805ba"
     ]
   },
   {
     "path": "lottery-frontend-master/public/landing-source.html",
-    "sha256": "77ee6848bce0ff21e7531d60eb2ee3dd71ba97f300002193f482c7693989f930",
+    "sha256": "95d15f4bef1ad90cc7f90c0b72b267160109f469332c9727f859afe8eb37fc35",
     "before": "c9cdfc06872e1f50326b9bc4bb91bd8a5c6e949eac18524bef2df2a5016d3174",
     "allowedBefore": [
       "77ee6848bce0ff21e7531d60eb2ee3dd71ba97f300002193f482c7693989f930",
       "7d621dcf74fb83848b8018656ef082005132e6f1e6421cddd025404be88206ce",
+      "95d15f4bef1ad90cc7f90c0b72b267160109f469332c9727f859afe8eb37fc35",
       "bc21489f824a1a76f0605b4851f8785304811210454ec5b9bd00bbf86cd18cca",
       "c9cdfc06872e1f50326b9bc4bb91bd8a5c6e949eac18524bef2df2a5016d3174"
     ]
   },
   {
     "path": "lottery-frontend-master/public/loto-highlights.js",
-    "sha256": "f3ea83ed948c7f23a81d1e5d7218f1cc03b5b10ffec0be5ad5d3c8502663afbe",
+    "sha256": "c95d8c57daf94ac5e7b867ea3afaa80d53721e898fc17cabcbed6cf1c06b67e3",
     "before": "1634603e67f14286b5ed8f8d511598d77fbd2027ae47d2f83671f1f9fb731206",
     "allowedBefore": [
       "1634603e67f14286b5ed8f8d511598d77fbd2027ae47d2f83671f1f9fb731206",
+      "c95d8c57daf94ac5e7b867ea3afaa80d53721e898fc17cabcbed6cf1c06b67e3",
       "f3ea83ed948c7f23a81d1e5d7218f1cc03b5b10ffec0be5ad5d3c8502663afbe"
     ]
   },
@@ -392,12 +405,13 @@
   },
   {
     "path": "lottery-frontend-master/src/MembershipBenefits.js",
-    "sha256": "565797f20daacca44be75b1e31b9e5cf1ef6a6f724cd4399d233006102f4982f",
+    "sha256": "6b9d009ff38d80aa2e66ce755ff456001810c86bdeed31b258ccbce4f8de9671",
     "before": "4550e72eecc8441c301455b0af51cf73f619d4d8d5c1c3991c28188cd9ce5197",
     "allowedBefore": [
       "4550e72eecc8441c301455b0af51cf73f619d4d8d5c1c3991c28188cd9ce5197",
       "528e435d54bc1f60971a475ddb25b69adcaab912d85c589931ba399dd5b550e9",
       "565797f20daacca44be75b1e31b9e5cf1ef6a6f724cd4399d233006102f4982f",
+      "6b9d009ff38d80aa2e66ce755ff456001810c86bdeed31b258ccbce4f8de9671",
       "86de7c35ef76c86d8f25c4362c029fe360697b25a7319510e80f12eaaae2b9f8"
     ]
   },
@@ -430,6 +444,15 @@
       "46e1ae17dca10487604dcdd6f68c6f1d0f4fb56cf9849e0bc710784b62c428de",
       "9737a91b3d5e98e000eab4b00d6740a7d8c118eaf81a64d6c2a1d4fa65e67d97",
       "e1dc455ca815c92739c7ea9daee555f7a1b8b23f3e2b3dae9295bda76e223640"
+    ]
+  },
+  {
+    "path": "lottery-frontend-master/src/StrategyPanel.js",
+    "sha256": "b1733b47d8dc147367e28511c1ee8c777205e66662b3b4c8368e07454594dafd",
+    "before": "7968f99ce89810fe2caea2c4c8c909587d3448768e9c25c06acb89912c2b787b",
+    "allowedBefore": [
+      "7968f99ce89810fe2caea2c4c8c909587d3448768e9c25c06acb89912c2b787b",
+      "b1733b47d8dc147367e28511c1ee8c777205e66662b3b4c8368e07454594dafd"
     ]
   },
   {
