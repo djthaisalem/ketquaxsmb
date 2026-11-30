@@ -3,7 +3,7 @@ import { getResearchJob, startSalemJob } from '../research-jobs.mjs';
 import crypto from 'node:crypto';
 import pool from '../db.mjs';
 import { isPositiveId, paymentError } from '../payment-validation.mjs';
-import { invalidateMemberSessions } from './membership.controller.mjs';
+import { invalidateMemberSessions, hashPassword, validPassword } from './membership.controller.mjs';
 import { allowLoginAttempt, clearLoginFailures, recordLoginFailure } from '../auth-security.mjs';
 import { saveTelegramSettings, telegramSettings } from '../telegram.mjs';
 import { getInternalBacktest, refreshInternalBacktest } from '../internal-backtest.mjs';
@@ -248,6 +248,21 @@ export const listUsers = async (_req, res, next) => {
       p.name AS membership_plan_name FROM cms_users u LEFT JOIN membership_plans p ON p.id = u.membership_plan_id ORDER BY u.created_at DESC`);
     return res.json({ users: result.rows.map(safeUser) });
   } catch (error) { return next(error); }
+};
+
+export const resetMemberPassword = async (req,res,next) => {
+  if (!isPositiveId(req.params.id) || !validPassword(req.body?.newPassword)) return res.status(400).json({error:'Mật khẩu cần 10–128 ký tự gồm chữ hoa, chữ thường, số và ký tự đặc biệt.'});
+  let client;
+  try {
+    const passwordHash=await hashPassword(req.body.newPassword);
+    client=await pool.connect();await client.query('BEGIN');
+    const user=(await client.query('SELECT id,role FROM cms_users WHERE id=$1 FOR UPDATE',[req.params.id])).rows[0];
+    if(!user){await client.query('ROLLBACK');return res.status(404).json({error:'Không tìm thấy tài khoản.'});}
+    if(user.role!=='member'){await client.query('ROLLBACK');return res.status(409).json({error:'Chức năng này chỉ đặt lại mật khẩu tài khoản thành viên.'});}
+    await client.query('UPDATE cms_users SET password_hash=$2,updated_at=NOW() WHERE id=$1',[user.id,passwordHash]);
+    await client.query('DELETE FROM member_sessions WHERE member_id=$1',[user.id]);
+    await client.query('COMMIT');return res.json({ok:true});
+  }catch(error){if(client)await client.query('ROLLBACK').catch(()=>{});return next(error);}finally{client?.release();}
 };
 
 export const unlockMemberDevices = async (req,res,next) => {

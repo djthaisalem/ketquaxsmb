@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {summarizeDevice,displayDeviceIp,displayDeviceTime} from '../../lottery-frontend-master/src/deviceSummary.mjs';
+const chrome='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
+assert.deepEqual(summarizeDevice(chrome),{browser:'Chrome 158',type:'Desktop'});
+assert.deepEqual(summarizeDevice(chrome+' Edg/158.0'),{browser:'Edge 158',type:'Desktop'});
+assert.equal(summarizeDevice('Mozilla/5.0 (Linux; Android 15; Pixel) Chrome/158.0 Mobile Safari/537.36').type,'Mobile');
+assert.equal(summarizeDevice('Mozilla/5.0 (Linux; Android 15; Tablet) Chrome/158.0 Safari/537.36').type,'Tablet');
+assert.equal(summarizeDevice('Mozilla/5.0 (iPad; CPU OS 18) Version/18.0 Mobile Safari/605').browser,'Safari 18');
+assert.equal(displayDeviceIp('172.71.214.158:11552'),'172.71.214.158');
+assert.equal(displayDeviceIp('::ffff:192.0.2.1'),'192.0.2.1');
+assert.equal(displayDeviceIp('[2001:db8::1]:443'),'2001:db8::1');
+assert.equal(displayDeviceIp('2001:db8::1'),'2001:db8::1');
+assert.equal(displayDeviceTime(null),'—');
+assert.ok(displayDeviceTime('2026-11-29T10:23:00Z').includes('17:23'));
+console.log('PASS: compact browser/device, IP port stripping, IPv6 and Vietnam time formatting.');

@@ -14,7 +14,7 @@ import { notifyTelegram } from '../telegram.mjs';
 const adminUsername = process.env.ADMIN_USERNAME || 'admin';
 const adminPassword = process.env.ADMIN_PASSWORD;
 const scrypt = (password, salt) => new Promise((resolve, reject) => crypto.scrypt(password, salt, 64, (error, key) => error ? reject(error) : resolve(key.toString('hex'))));
-const hashPassword = async (password) => {
+export const hashPassword = async (password) => {
   const salt = crypto.randomBytes(16).toString('hex');
   return `scrypt$${salt}$${await scrypt(password, salt)}`;
 };
@@ -24,7 +24,7 @@ const verifyPassword = async (password, stored) => {
   const target = kind === 'scrypt' && expected ? expected : stored;
   return typeof target === 'string' && /^[a-f0-9]{128}$/i.test(target) && crypto.timingSafeEqual(Buffer.from(actual, 'hex'), Buffer.from(target, 'hex'));
 };
-const validPassword = (password) => typeof password === 'string' && password.length >= 10 && password.length <= 128 && /[a-z]/.test(password) && /[A-Z]/.test(password) && /\d/.test(password) && /[^A-Za-z0-9]/.test(password);
+export const validPassword = (password) => typeof password === 'string' && password.length >= 10 && password.length <= 128 && /[a-z]/.test(password) && /[A-Z]/.test(password) && /\d/.test(password) && /[^A-Za-z0-9]/.test(password);
 const authenticate = async (req, res, next) => {
   const token = req.get('authorization')?.replace(/^Bearer\s+/i, '');
   if (!/^[a-f0-9]{64}$/.test(token || '')) return res.status(401).json({error:'Phiên đăng nhập đã hết hạn.'});

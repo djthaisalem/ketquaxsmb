@@ -13,3 +13,5 @@
   background: #4c1925;
   color: #fee2e2;
 }
+
+.cms-device-line{max-width:440px;white-space:normal;overflow-wrap:anywhere;line-height:1.5}.cms-password-modal{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:16px;background:#020617cc}.cms-password-modal>.cms-panel{width:min(100%,420px);max-height:90dvh;overflow:auto;box-sizing:border-box}.cms-password-modal form,.cms-password-modal label{display:grid;gap:8px}.cms-password-modal form{gap:12px}.cms-password-modal input{width:100%;box-sizing:border-box}.cms-password-modal form>div{display:flex;gap:10px}.cms-password-modal small{color:#94a3b8}.cms-password-modal [role=alert]{color:#fda4af}

@@ -430,6 +430,25 @@ try {
   const boundary=await Promise.all([deviceLogin(''),deviceLogin('')]);
   check(boundary.filter(r=>r.status===200).length===1 && boundary.filter(r=>r.body.code==='DEVICE_LIMIT').length===1,'Concurrent third/fourth browsers respect limit atomically');
   check((await db.query('SELECT count(*)::int AS n FROM member_devices WHERE member_id=$1',[promoUser.id])).rows[0].n===3,'Concurrent device registration never stores more than three devices');
+  const resetRoute='/admin/users/'+promoUser.id+'/reset-password';
+  check((await request('POST',resetRoute,{newPassword:'ResetMember123!'})).status===401,'Anonymous password reset rejected');
+  check((await request('POST',resetRoute,{newPassword:'ResetMember123!'},moved.body.token)).status===401,'Member cannot reset another password through CMS');
+  check((await request('POST',resetRoute,{newPassword:'short'},adminToken)).status===400,'Weak reset password rejected');
+  const lockedBeforeReset=(await db.query('SELECT membership_plan_id,membership_expires_at,status,device_locked_at FROM cms_users WHERE id=$1',[promoUser.id])).rows[0];
+  const reset=await request('POST',resetRoute,{newPassword:'ResetMember123!'},adminToken);
+  check(reset.status===200 && !JSON.stringify(reset.body).includes('ResetMember123!'),'Admin reset succeeds without returning password');
+  const passwordHash=(await db.query('SELECT password_hash FROM cms_users WHERE id=$1',[promoUser.id])).rows[0].password_hash;
+  check(passwordHash.startsWith('scrypt$') && !passwordHash.includes('ResetMember123!'),'Reset password stored as salted scrypt hash');
+  check((await db.query('SELECT count(*)::int AS n FROM member_sessions WHERE member_id=$1',[promoUser.id])).rows[0].n===0,'Reset revokes all existing member sessions');
+  assert.deepEqual((await db.query('SELECT membership_plan_id,membership_expires_at,status,device_locked_at FROM cms_users WHERE id=$1',[promoUser.id])).rows[0],lockedBeforeReset);checks++;
+  const rootAdmin=(await db.query("SELECT id FROM cms_users WHERE role='admin' ORDER BY id LIMIT 1")).rows[0];
+  check((await request('POST','/admin/users/'+rootAdmin.id+'/reset-password',{newPassword:'ResetMember123!'},adminToken)).status===409,'CMS admin credentials cannot be reset via member action');
+  await request('POST','/admin/users/'+promoUser.id+'/unlock-devices',{},adminToken);
+  check((await deviceLogin(d1.cookie)).status===401,'Old password fails after reset');
+  const newLogin=await request('POST','/lottery/member/login',{username:'discount_checkout@example.invalid',password:'ResetMember123!'},undefined,d1.cookie);
+  check(newLogin.status===200,'New password logs in after device lock separately cleared');
+  check((await request('GET','/lottery/member/account',undefined,newLogin.body.token)).status===200,'New session is valid after reset');
+
 
 
   let limited;

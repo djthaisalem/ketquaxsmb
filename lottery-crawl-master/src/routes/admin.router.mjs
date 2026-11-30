@@ -1,4 +1,4 @@
-import { unlockMemberDevices } from '../controllers/admin.controller.mjs';
+import { unlockMemberDevices, resetMemberPassword } from '../controllers/admin.controller.mjs';
 import { Router } from 'express';
 import { apiStatus, crawlNow, createPlan, createUser, deleteUser, getBalancedDistinctResearchJob, getEnsembleWalkForward, getHot14Backtest, getPrequentialVipResearch, getResearchBacktest, getSalemWalkForward, getVip2ResearchStrategy, listNotifications, listPlans, listResults, listUsers, listVipResults, login, overview, paymentSettings, refreshReferenceResearchBacktest, refreshResearchBacktest, requireAdmin, runBalancedDistinctResearch, updateApiSetting, updatePaymentRequest, updatePaymentSettings, updatePlan, updateTelegram, updateUser } from '../controllers/admin.controller.mjs';
 
@@ -7,6 +7,7 @@ const adminRoutes = Router();
 adminRoutes.post('/login', login);
 adminRoutes.use(requireAdmin);
 adminRoutes.post('/users/:id/unlock-devices',unlockMemberDevices);
+adminRoutes.post('/users/:id/reset-password',resetMemberPassword);
 adminRoutes.get('/overview', overview);
 adminRoutes.get('/api-status', apiStatus);
 adminRoutes.post('/crawl', crawlNow);
