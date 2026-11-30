@@ -1,0 +1,38 @@
+GOOGLE LOGIN SETUP - Supabase project pqbfsoencgptaovbfrds
+
+1. Google Cloud: https://console.cloud.google.com/auth/overview
+Configure Branding, Audience (External), support email, website domain, privacy and terms URLs. In Testing add your Google email under Test users. Use only openid, email and profile scopes.
+Create a Web application OAuth client.
+Authorized origins: https://ketquaxsmb.online and http://localhost:4000
+Authorized redirect URI: https://pqbfsoencgptaovbfrds.supabase.co/auth/v1/callback
+Copy Client ID and Client Secret into Supabase Google provider only. Do not put Client Secret in Git or frontend.
+
+2. Supabase: https://supabase.com/dashboard/project/pqbfsoencgptaovbfrds
+Authentication / Sign In / Providers / Google: enable, enter Client ID and Client Secret, Save.
+Authentication / URL Configuration:
+Site URL: https://ketquaxsmb.online
+Exact Redirect URLs:
+https://ketquaxsmb.online/api/lottery/member/google/callback
+http://localhost:4000/api/lottery/member/google/callback
+http://127.0.0.1:4000/api/lottery/member/google/callback
+Use one hostname consistently throughout each login flow.
+
+3. Backend .env (configure separately on local and VPS):
+SUPABASE_URL=https://pqbfsoencgptaovbfrds.supabase.co
+SUPABASE_PUBLISHABLE_KEY=<your publishable key>
+GOOGLE_AUTH_ENABLED=true
+GOOGLE_AUTH_ORIGINS=https://ketquaxsmb.online
+For local use GOOGLE_AUTH_ORIGINS=http://localhost:4000,http://127.0.0.1:4000
+Local config is prepared but stays disabled until Google provider is configured.
+Apply only sql/021_google_auth.sql, then restart backend. install-latest applies this additive schema automatically on deployment. Do not rerun all historical migrations.
+No Supabase database password, service-role key or CLI setup is needed.
+
+4. Behavior:
+New verified Google email creates a free member; trial starts only on explicit trial button.
+Existing email requires password login, Account / Link Google, same verified email and same active device session. No automatic merge.
+Linked Google login keeps existing member ID, VIP, expiry and payments.
+Only members can link, not admin. Existing single-session/three-device policy remains.
+Google-only users have no local password initially; admin password reset can supply one when required.
+Provider tokens remain server-side; local member sessions are used by the app.
+
+5. Automated tests use a mocked provider and isolated local PostgreSQL. Real Google login is still pending provider configuration and end-to-end verification.

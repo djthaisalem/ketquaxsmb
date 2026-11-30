@@ -39,7 +39,7 @@ const authenticate = async (req, res, next) => {
 export const invalidateMemberSessions = async (memberId, keepToken = null) => {
   await pool.query('DELETE FROM member_sessions WHERE member_id=$1 AND ($2::text IS NULL OR token_hash<>$2)',[memberId,keepToken ? tokenHash(keepToken) : null]);
 };
-const memberRecord = async (id, client = pool) => {
+export const memberRecord = async (id, client = pool) => {
   const result = await client.query(`SELECT u.id, u.username, u.full_name, u.email, u.phone, u.role, u.membership_plan_id, u.pending_membership_plan_id, u.trial_ends_at, u.trial_started_at, u.membership_expires_at, (t.member_id IS NOT NULL) AS is_test_account,
     p.name AS plan_name, p.price AS plan_price, p.duration_days AS plan_duration_days, p.stats_days, p.stats_months, p.vip_history_months,
     (CASE WHEN p.status='active' AND (p.price>0 OR (t.member_id IS NOT NULL AND p.plan_key<>'trial')) AND u.membership_expires_at>NOW() THEN
