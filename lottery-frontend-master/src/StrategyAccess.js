@@ -1,3 +1,4 @@
+import { currentTab, tabUrl } from './tabRoutes.mjs';
 import { applySeo } from './seo';
 import DateInput from './DateInput';
 import MemberGuide from './MemberGuide';
@@ -73,7 +74,7 @@ function StatisticsAccess({ member, children }) {
   const [clock, setClock] = useState(Date.now());
   useEffect(() => { const timer = setInterval(() => setClock(Date.now()), 1000); return () => clearInterval(timer); }, []);
   const canUseVip = Boolean((member.membership_active && new Date(member.membership_expires_at).getTime() > clock) || (member.trial_active && new Date(member.trial_ends_at).getTime() > clock));
-  return <MemberContext.Provider value={{ canUseVip, openPlans: () => { window.location.href = '/app?tab=plans'; } }}><MemberStatisticsGate>{children}</MemberStatisticsGate></MemberContext.Provider>;
+  return <MemberContext.Provider value={{ canUseVip, openPlans: () => { window.location.href = '/app/plans'; } }}><MemberStatisticsGate>{children}</MemberStatisticsGate></MemberContext.Provider>;
 }
 
 export function MemberStatisticsGate({ children }) {
@@ -84,12 +85,12 @@ export function MemberStatisticsGate({ children }) {
 const MemoVipHistorySummary = memo(VipHistorySummary);
 
 function MemberDashboard({ tourOpen, setTourOpen, member, token, setMember, logout, strategy }) {
-  const readTab = () => { const selected = new URLSearchParams(window.location.search).get('tab'); return ['plans','account'].includes(selected) ? selected : 'strategy'; };
+  const readTab = () => { const selected = currentTab(); return ['plans','account'].includes(selected) ? selected : 'strategy'; };
   const [tab, setActiveTab] = useState(readTab);
   useEffect(() => { const sync = () => setActiveTab(readTab()); window.addEventListener('popstate', sync); return () => window.removeEventListener('popstate', sync); }, []);
   const setTab = value => {
     setActiveTab(value);
-    const url = new URL(window.location.href); url.searchParams.set('tab', value);
+    const url = tabUrl(value);
     window.history.pushState(null, '', url); applySeo();
   };
   const [plans, setPlans] = useState([]);

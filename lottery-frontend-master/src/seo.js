@@ -1,3 +1,4 @@
+import { currentTab, tabPaths } from './tabRoutes.mjs';
 const origin = 'https://ketquaxsmb.online';
 
 const pages = {
@@ -30,9 +31,9 @@ function setMeta(attribute, name, content) {
 export function applySeo() {
   const url = new URL(window.location.href);
   const isAdmin = url.pathname.startsWith('/admin');
-  const tab = ['result', 'analysis', 'strategy', 'plans', 'account'].includes(url.searchParams.get('tab')) ? url.searchParams.get('tab') : 'result';
+  const tab = currentTab(url);
   const page = pages[tab];
-  const canonicalPath = isAdmin ? '/admin' : url.pathname.startsWith('/app') ? `/app?tab=${tab}` : '/';
+  const canonicalPath = isAdmin ? '/admin' : url.pathname.startsWith('/app') ? tabPaths[tab] : '/';
   const title = isAdmin ? 'CMS quản trị | Kết Quả XSMB' : url.pathname.startsWith('/app') ? page.title : 'Kết quả XSMB hôm nay | Tra cứu xổ số miền Bắc';
   const description = isAdmin ? 'Trang quản trị nội bộ.' : url.pathname.startsWith('/app') ? page.description : 'Kết quả XSMB hôm nay: tra cứu xổ số miền Bắc theo ngày và xem thống kê dữ liệu lịch sử.';
 

@@ -1,3 +1,4 @@
+import { currentTab, tabUrl } from './tabRoutes.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import './index.css';
 import './mobile-usability.css';
@@ -9,7 +10,7 @@ import NoticePopup from './NoticePopup';
 import { applySeo } from './seo';
 
 const API_URL = (process.env.REACT_APP_API_URL || '/api').replace(/\/$/, '');
-const appView = () => { const tab = new URLSearchParams(window.location.search).get('tab'); return ['strategy','plans','account'].includes(tab) ? 'strategy' : tab === 'analysis' ? 'analysis' : 'result'; };
+const appView = () => ['strategy','plans','account'].includes(currentTab()) ? 'strategy' : currentTab();
 
 const prizeOrder = ['db', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7'];
 
@@ -51,12 +52,11 @@ export default function App() {
   const headTail = useMemo(() => getHeadsAndTails(draw), [draw]);
   const maxFrequency = Math.max(...frequency.map((item) => item.frequency), 1);
 
-  useEffect(() => { const sync = () => { setActiveView(appView()); applySeo(); }; window.addEventListener('popstate', sync); return () => window.removeEventListener('popstate', sync); }, []);
+  useEffect(() => { window.history.replaceState(null, '', tabUrl(currentTab())); applySeo(); const sync = () => { setActiveView(appView()); applySeo(); }; window.addEventListener('popstate', sync); return () => window.removeEventListener('popstate', sync); }, []);
 
   function selectView(view) {
     setActiveView(view);
-    const nextUrl = new URL(window.location.href);
-    nextUrl.searchParams.set('tab', view);
+    const nextUrl = tabUrl(view);
     window.history.pushState(null, '', nextUrl);
     window.dispatchEvent(new PopStateEvent('popstate'));
     applySeo();

@@ -56,6 +56,13 @@ app.get('/', (req, res) => {
   res.sendFile(landingPagePath);
 });
 
+const appTabs = { results: 'result', stats: 'analysis', vip: 'strategy', plans: 'plans', account: 'account' };
+app.get('/app/:page', (req, res, next) => {
+  const tab = appTabs[req.params.page];
+  if (!tab) return next();
+  res.type('html').send(frontendSeo(readFileSync(path.join(frontendBuildPath, 'index.html'),'utf8'),tab));
+});
+
 app.get('/app', (req, res) => {
   res.type('html').send(frontendSeo(readFileSync(path.join(frontendBuildPath, 'index.html'),'utf8'),String(req.query.tab || 'result')));
 });
