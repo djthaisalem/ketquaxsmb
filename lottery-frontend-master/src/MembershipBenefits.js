@@ -32,10 +32,14 @@ function MembershipBenefits({ period, token, numberSize, window: vipWindow = '1'
       if (loading) return;
       loading = true;
       try {
-        const response = await fetch(`${API}/member/statistics?numberSize=${numberSize}&window=${vipWindow}&period=${period}`, {cache:'no-store',credentials:'include',headers:{Authorization:`Bearer ${token}`}});
+        const [response, highlightResponse] = await Promise.all([
+          fetch(`${API}/member/statistics?numberSize=${numberSize}&window=${vipWindow}&period=${period}`, {cache:'no-store',credentials:'include',headers:{Authorization:`Bearer ${token}`}}),
+          fetch(`${API}/homepage-highlights`, {cache:'no-store'}).catch(() => null),
+        ]);
         const body = await response.json();
         if (!response.ok) throw new Error(body.error || 'Không tải được thống kê.');
-        if (!cancelled) { setData(body); setError(''); }
+        const highlights = highlightResponse?.ok ? await highlightResponse.json().catch(() => ({})) : {};
+        if (!cancelled) { setData({...body, dailyHighlight: highlights.bestPerformance}); setError(''); }
       } catch(reason) { if (!cancelled) { setData(null); setError(reason.message); } }
       finally { loading = false; }
     };
@@ -58,7 +62,7 @@ function MembershipBenefits({ period, token, numberSize, window: vipWindow = '1'
   const selection = data.selection;
   const ready = selection?.readyModes.includes(mode);
   return <section className="membership-benefits compact">
-    {data.upgradeHighlight && data.upgradeHighlight.winrate >= 50 && <div className="vip-upgrade-ticker" tabIndex="0"><button onClick={onUpgrade}><span>{data.upgradeHighlight.name} đang dẫn đầu tỷ lệ về D1: {rate(data.upgradeHighlight.winrate)} · {data.upgradeHighlight.wins}/{data.upgradeHighlight.samples} tín hiệu ưu tiên 2 số VIP 1 + VIP 2 · Theo khung thống kê riêng từng gói, đến {displayDate(data.upgradeHighlight.to)} · Cập nhật {new Date(data.upgradeHighlight.updatedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} · Xem các gói và chọn khung thống kê phù hợp! · Hiệu suất quá khứ không đảm bảo kỳ tiếp theo.</span></button></div>}
+    {data.dailyHighlight && data.dailyHighlight.rate >= 50 && <div className="vip-upgrade-ticker" tabIndex="0"><button onClick={onUpgrade}><span>Thống kê nổi bật: {rate(data.dailyHighlight.rate)} · {data.dailyHighlight.numbers.length === 2 ? 'Cặp lô 2 số' : 'Lô'} {data.dailyHighlight.numbers.join(' · ')} · {data.dailyHighlight.prizeLabel} · Khung {data.dailyHighlight.days} ngày · {data.dailyHighlight.hitDays}/{data.dailyHighlight.drawDays} kỳ · Cập nhật đến {displayDate(data.dailyHighlight.to)} · {data.dailyHighlight.rule} · Cao nhất trong các mục đã rà ở khung 7/30 ngày · Xem các gói để khám phá thống kê VIP! · Thống kê quá khứ, không bảo đảm kỳ tiếp theo.</span></button></div>}
     <header className="member-compare-heading"><div><h3>Hiệu suất lịch sử & tín hiệu kỳ mới</h3><p>{data.periodLabel} · {data.drawDays} kỳ có kết quả · Chấm ngày đầu của khung {vipWindow} ngày</p></div><div className="member-compare-controls"><div aria-label="Chọn VIP">{['vip1','vip2'].map(value => <button key={value} aria-pressed={mode === value} onClick={() => setMode(value)}>VIP {value.slice(-1)}</button>)}</div><div aria-label="Số lượng lựa chọn">{[1,2].map(value => <button key={value} aria-pressed={picks === value} onClick={() => setPicks(value)}>{value} số</button>)}</div></div></header>
     {error && <p role="alert">{error}</p>}
     {!ready && <p className="member-data-notice">VIP {displayDate(selection?.target_date)} chưa có số mới ở khung này. Snapshot gần nhất: {displayDate(selection?.latest_snapshot_date)}. <a href="#vip-strategy-panel">Mở nút VIP ở trên để yêu cầu tính</a>.</p>}
