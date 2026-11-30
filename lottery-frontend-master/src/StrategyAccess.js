@@ -1,3 +1,4 @@
+import { applySeo } from './seo';
 import DateInput from './DateInput';
 import MemberGuide from './MemberGuide';
 import MemberTour from './MemberTour';
@@ -29,7 +30,7 @@ async function api(path, token, options = {}) {
   return data;
 }
 
-export default function StrategyAccess({ children }) {
+export default function StrategyAccess({ children, statisticsOnly = false }) {
   const [token, setToken] = useState(() => localStorage.getItem(STORAGE_KEY) || '');
   const [member, setMember] = useState(null);
   const [mode, setMode] = useState(() => new URLSearchParams(window.location.search).get('auth') === 'register' ? 'register' : 'login');
@@ -61,9 +62,18 @@ export default function StrategyAccess({ children }) {
     } catch (error) { setMessage(error.message); }
   }
 
-  if (!member) return <><NoticePopup message={message} type="error" onClose={() => setMessage('')} /><section className="strategy-access panel"><p className="eyebrow">KHU VỰC THÀNH VIÊN</p><h2>Mở khóa Chiến lược</h2><p>Đăng nhập để xem các công thức, kiểm thử lịch sử và quản lý gói thành viên.</p><div className="access-tabs"><button className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setMessage(''); }}>Đăng nhập</button><button className={mode === 'register' ? 'active' : ''} onClick={() => { setMode('register'); setMessage(''); }}>Đăng ký</button></div><form onSubmit={submit}><label>Email hoặc SĐT<input autoComplete="username" maxLength="254" value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} required /></label><label>Mật khẩu<input type="password" maxLength="128" autoComplete={mode === 'register' ? 'new-password' : 'current-password'} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} minLength="10" title="Ít nhất 10 ký tự gồm chữ hoa, chữ thường, số và ký tự đặc biệt" required /></label>{mode === 'register' && <small>Dùng email hoặc SĐT di động Việt Nam làm tên đăng nhập; thông tin trùng không tạo được tài khoản mới. Chỉ admin và tài khoản test dùng username. Mật khẩu: 10–128 ký tự gồm chữ hoa, chữ thường, số và ký tự đặc biệt. Tạo tài khoản chưa kích hoạt VIP; nhấn Dùng thử để bắt đầu 3 ngày, một lần mỗi tài khoản.</small>}<button type="submit">{mode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản'}</button></form></section></>;
+  if (!member) return <><NoticePopup message={message} type="error" onClose={() => setMessage('')} /><section className="strategy-access panel"><p className="eyebrow">KHU VỰC THÀNH VIÊN</p><h2>{statisticsOnly ? 'Mở khóa Thống kê' : 'Mở khóa Chiến lược'}</h2><p>{statisticsOnly ? 'Đăng nhập với gói còn hiệu lực để xem thống kê chi tiết.' : 'Đăng nhập để xem các công thức, kiểm thử lịch sử và quản lý gói thành viên.'}</p><div className="access-tabs"><button className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setMessage(''); }}>Đăng nhập</button><button className={mode === 'register' ? 'active' : ''} onClick={() => { setMode('register'); setMessage(''); }}>Đăng ký</button></div><form onSubmit={submit}><label>Email hoặc SĐT<input autoComplete="username" maxLength="254" value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} required /></label><label>Mật khẩu<input type="password" maxLength="128" autoComplete={mode === 'register' ? 'new-password' : 'current-password'} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} minLength="10" title="Ít nhất 10 ký tự gồm chữ hoa, chữ thường, số và ký tự đặc biệt" required /></label>{mode === 'register' && <small>Dùng email hoặc SĐT di động Việt Nam làm tên đăng nhập; thông tin trùng không tạo được tài khoản mới. Chỉ admin và tài khoản test dùng username. Mật khẩu: 10–128 ký tự gồm chữ hoa, chữ thường, số và ký tự đặc biệt. Tạo tài khoản chưa kích hoạt VIP; nhấn Dùng thử để bắt đầu 3 ngày, một lần mỗi tài khoản.</small>}<button type="submit">{mode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản'}</button></form></section></>;
+
+  if (statisticsOnly) return <StatisticsAccess member={member}>{children}</StatisticsAccess>;
 
   return <MemberDashboard tourOpen={tourOpen} setTourOpen={setTourOpen} member={member} token={token} setMember={setMember} logout={() => { localStorage.removeItem(STORAGE_KEY); setToken(''); setMember(null); }} strategy={children} />;
+}
+
+function StatisticsAccess({ member, children }) {
+  const [clock, setClock] = useState(Date.now());
+  useEffect(() => { const timer = setInterval(() => setClock(Date.now()), 1000); return () => clearInterval(timer); }, []);
+  const canUseVip = Boolean((member.membership_active && new Date(member.membership_expires_at).getTime() > clock) || (member.trial_active && new Date(member.trial_ends_at).getTime() > clock));
+  return <MemberContext.Provider value={{ canUseVip, openPlans: () => { window.location.href = '/app?tab=plans'; } }}><MemberStatisticsGate>{children}</MemberStatisticsGate></MemberContext.Provider>;
 }
 
 export function MemberStatisticsGate({ children }) {
@@ -74,7 +84,14 @@ export function MemberStatisticsGate({ children }) {
 const MemoVipHistorySummary = memo(VipHistorySummary);
 
 function MemberDashboard({ tourOpen, setTourOpen, member, token, setMember, logout, strategy }) {
-  const [tab, setTab] = useState('strategy');
+  const readTab = () => { const selected = new URLSearchParams(window.location.search).get('tab'); return ['plans','account'].includes(selected) ? selected : 'strategy'; };
+  const [tab, setActiveTab] = useState(readTab);
+  useEffect(() => { const sync = () => setActiveTab(readTab()); window.addEventListener('popstate', sync); return () => window.removeEventListener('popstate', sync); }, []);
+  const setTab = value => {
+    setActiveTab(value);
+    const url = new URL(window.location.href); url.searchParams.set('tab', value);
+    window.history.pushState(null, '', url); applySeo();
+  };
   const [plans, setPlans] = useState([]);
   const [paymentMethods, setPaymentMethods] = useState([]);
   const [selectedPlan, setSelectedPlan] = useState(null);

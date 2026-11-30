@@ -103,7 +103,13 @@ export function createApipayHandlers({ pool, notify = async () => {}, env = proc
         const plan = await client.query("SELECT id FROM membership_plans WHERE id=$1 AND status='active' FOR SHARE", [order.plan_id]);
         if (!plan.rowCount) throw paymentError(409, 'Gói cần quản trị viên đối soát.');
         await client.query(`UPDATE cms_users SET membership_expires_at=(((CASE WHEN membership_expires_at>NOW() AND EXISTS (SELECT 1 FROM membership_plans current_plan WHERE current_plan.id=cms_users.membership_plan_id AND current_plan.price>0) THEN membership_expires_at ELSE NOW() END) AT TIME ZONE 'Asia/Ho_Chi_Minh')
-          + CASE WHEN $4::integer IS NOT NULL THEN make_interval(months=>$4::integer) ELSE $2 * INTERVAL '1 day' END) AT TIME ZONE 'Asia/Ho_Chi_Minh',membership_plan_id=$1,updated_at=NOW() WHERE id=$3`,
+          + CASE WHEN $4::integer IS NOT NULL THEN make_interval(months=>$4::integer) ELSE $2 * INTERVAL '1 day' END) AT TIME ZONE 'Asia/Ho_Chi_Minh',membership_plan_id = CASE WHEN membership_expires_at>NOW() AND EXISTS (
+          SELECT 1 FROM membership_plans current_plan JOIN membership_plans purchased_plan ON purchased_plan.id=$1
+          WHERE current_plan.id=cms_users.membership_plan_id AND current_plan.status='active'
+            AND current_plan.purchase_state<>'trial'
+            AND (COALESCE(current_plan.duration_months,0),current_plan.duration_days)>
+                (COALESCE(purchased_plan.duration_months,0),purchased_plan.duration_days)
+        ) THEN membership_plan_id ELSE $1 END, updated_at=NOW() WHERE id=$3`,
         [order.plan_id, order.plan_duration_days, order.member_id, order.plan_duration_months]);
         await client.query("UPDATE payment_requests SET status='approved',reviewed_by='apipay-webhook',reviewed_at=NOW(),updated_at=NOW() WHERE id=$1", [orderId]);
         granted = true;

@@ -138,6 +138,28 @@ try {
  const calendarOrder=(await invoke(h.checkout,{memberId:5,body:{planId:3}})).body.paymentRequest;
  check((await invoke(h.webhook,signed(eventFor(calendarOrder,'calendar-tx')))).body.granted===true,'Calendar-month APIpay purchase approved');
  check((await pool.query('SELECT membership_expires_at FROM cms_users WHERE id=5')).rows[0].membership_expires_at.toISOString()==='2027-02-27T17:30:00.000Z','Calendar extension follows Vietnam date at month-end midnight');
+ check(Number((await pool.query('SELECT membership_plan_id FROM cms_users WHERE id=5')).rows[0].membership_plan_id)===3,'Webhook upgrades week to month');
+ const monthExpiry=(await pool.query('SELECT membership_expires_at FROM cms_users WHERE id=5')).rows[0].membership_expires_at;
+ const smaller=(await invoke(h.checkout,{memberId:5,body:{planId:1}})).body.paymentRequest;
+ check((await invoke(h.webhook,signed(eventFor(smaller,'smaller-tx')))).body.granted===true,'Webhook accepts smaller renewal');
+ const retained=(await pool.query('SELECT membership_plan_id,membership_expires_at FROM cms_users WHERE id=5')).rows[0];
+ check(Number(retained.membership_plan_id)===3,'Webhook retains higher active package');
+ check(retained.membership_expires_at.getTime()-monthExpiry.getTime()===7*86400000,'Webhook adds smaller package term');
+ await pool.query("UPDATE cms_users SET membership_plan_id=3,membership_expires_at=NOW()-INTERVAL '1 day' WHERE id=5");
+ const expiredRenewal=(await invoke(h.checkout,{memberId:5,body:{planId:1}})).body.paymentRequest;
+ check((await invoke(h.webhook,signed(eventFor(expiredRenewal,'expired-smaller-tx')))).body.granted===true,'Expired higher package can buy a smaller package');
+ check(Number((await pool.query('SELECT membership_plan_id FROM cms_users WHERE id=5')).rows[0].membership_plan_id)===1,'Expired higher rights do not carry into smaller renewal');
+ await pool.query("INSERT INTO membership_plans(id,name,price,duration_days,duration_months,purchase_state) VALUES (4,'Fixture quarter',999000,90,3,'available'),(5,'Fixture half year',1800000,180,6,'available'),(6,'Fixture year',3000000,365,12,'available')");
+ const tiers=[{id:1,days:7,months:null},{id:3,days:30,months:1},{id:4,days:90,months:3},{id:5,days:180,months:6},{id:6,days:365,months:12}];
+ for(const method of ['manual','webhook']) for(let current=0;current<tiers.length;current++) for(let purchased=0;purchased<tiers.length;purchased++){
+   await pool.query("UPDATE cms_users SET membership_plan_id=$1,membership_expires_at='2027-01-15 12:00:00+07' WHERE id=5",[tiers[current].id]);
+   const renewal=(await invoke(h.checkout,{memberId:5,body:{planId:tiers[purchased].id}})).body.paymentRequest;
+   const result=method==='manual' ? await review(renewal) : await invoke(h.webhook,signed(eventFor(renewal,`tier-${current}-${purchased}`)));
+   check((result.code===200),'Every tier combination can be approved via '+method);
+   const state=(await pool.query(`SELECT membership_plan_id,membership_expires_at=(((TIMESTAMPTZ '2027-01-15 12:00:00+07') AT TIME ZONE 'Asia/Ho_Chi_Minh') + CASE WHEN $1::int IS NOT NULL THEN make_interval(months=>$1::int) ELSE $2::int*INTERVAL '1 day' END) AT TIME ZONE 'Asia/Ho_Chi_Minh' AS correct_expiry FROM cms_users WHERE id=5`,[tiers[purchased].months,tiers[purchased].days])).rows[0];
+   check(Number(state.membership_plan_id)===tiers[Math.max(current,purchased)].id,'Retains highest active tier via '+method);
+   check(state.correct_expiry,'Adds exactly purchased duration for every tier via '+method);
+ }
  env.APIPAY_ENABLED='false';
  check((await invoke(h.checkout,{memberId:1,body:{planId:1}})).code===503,'Off switch blocks checkout');
  console.log(`PASS: ${checks} APIpay checks; provider mocked; isolated database schema only.`);

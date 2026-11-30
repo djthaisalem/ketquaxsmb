@@ -426,6 +426,15 @@ try {
   const calendarOrder=await request('POST','/lottery/member/plan-request',{planId:month.id,paymentMethod:'vietqr'},promoUser.token);
   await submit(promoUser,calendarOrder.body.paymentRequest.id);await review(calendarOrder.body.paymentRequest.id);
   check((await db.query('SELECT membership_expires_at FROM cms_users WHERE id=$1',[promoUser.id])).rows[0].membership_expires_at.toISOString()==='2027-02-27T17:30:00.000Z','Manual approval extends calendar month in Vietnam timezone at month end');
+  check(Number((await db.query('SELECT membership_plan_id FROM cms_users WHERE id=$1',[promoUser.id])).rows[0].membership_plan_id)===month.id,'Buying month upgrades current week rights');
+  const renewalBefore=(await db.query('SELECT membership_expires_at FROM cms_users WHERE id=$1',[promoUser.id])).rows[0].membership_expires_at;
+  const smallerOrder=await request('POST','/lottery/member/plan-request',{planId:week.id,paymentMethod:'vietqr'},promoUser.token);
+  await submit(promoUser,smallerOrder.body.paymentRequest.id);await review(smallerOrder.body.paymentRequest.id);
+  const renewed=(await db.query('SELECT membership_plan_id,membership_expires_at FROM cms_users WHERE id=$1',[promoUser.id])).rows[0];
+  check(Number(renewed.membership_plan_id)===month.id,'Buying week retains active month rights');
+  check(renewed.membership_expires_at.getTime()-renewalBefore.getTime()===7*86400000,'Smaller package adds its seven days without downgrading');
+  await review(smallerOrder.body.paymentRequest.id);
+  check((await db.query('SELECT membership_expires_at FROM cms_users WHERE id=$1',[promoUser.id])).rows[0].membership_expires_at.getTime()===renewed.membership_expires_at.getTime(),'Repeated smaller-package approval remains idempotent');
   const deviceLogin=cookie=>request('POST','/lottery/member/login',{username:'discount_checkout@example.invalid',password:'PaymentTest123!'},undefined,cookie);
   const d1=await deviceLogin(cookiesByToken.get(promoUser.token));
   check(d1.status===200,'Same device login succeeds');

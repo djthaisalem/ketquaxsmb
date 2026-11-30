@@ -220,7 +220,13 @@ export const updatePaymentRequest = async (req, res, next) => {
       await client.query(`UPDATE cms_users SET
         membership_expires_at = (((CASE WHEN membership_expires_at > NOW() AND EXISTS (SELECT 1 FROM membership_plans current_plan WHERE current_plan.id=cms_users.membership_plan_id AND current_plan.price>0)
           THEN membership_expires_at ELSE NOW() END) AT TIME ZONE 'Asia/Ho_Chi_Minh') + CASE WHEN $4::integer IS NOT NULL THEN make_interval(months => $4::integer) ELSE $2 * INTERVAL '1 day' END) AT TIME ZONE 'Asia/Ho_Chi_Minh',
-        membership_plan_id = $1, updated_at = NOW() WHERE id = $3`,
+        membership_plan_id = CASE WHEN membership_expires_at>NOW() AND EXISTS (
+          SELECT 1 FROM membership_plans current_plan JOIN membership_plans purchased_plan ON purchased_plan.id=$1
+          WHERE current_plan.id=cms_users.membership_plan_id AND current_plan.status='active'
+            AND current_plan.purchase_state<>'trial'
+            AND (COALESCE(current_plan.duration_months,0),current_plan.duration_days)>
+                (COALESCE(purchased_plan.duration_months,0),purchased_plan.duration_days)
+        ) THEN membership_plan_id ELSE $1 END, updated_at = NOW() WHERE id = $3`,
       [payment.plan_id, payment.plan_duration_days, memberId, payment.plan_duration_months]);
     }
     await client.query('UPDATE payment_requests SET status = $1, reviewed_by = $2, reviewed_at = NOW(), updated_at = NOW() WHERE id = $3', [status, req.admin.username, payment.id]);

@@ -9,6 +9,8 @@ const pages = {
     title: 'Thống kê XSMB - Phân tích lô tô miền Bắc',
     description: 'Thống kê tần suất lô tô, đầu đuôi và dữ liệu XSMB theo khoảng ngày.',
   },
+  plans: { title: 'Gói & nạp | Kết Quả XSMB', description: 'Chọn gói thành viên và theo dõi thanh toán.' },
+  account: { title: 'Tài khoản | Kết Quả XSMB', description: 'Quản lý thông tin tài khoản thành viên.' },
   strategy: {
     title: 'Chiến lược XSMB - Thống kê dự đoán lô tô',
     description: 'Tra cứu chiến lược và thống kê XSMB theo dữ liệu lịch sử.',
@@ -28,7 +30,7 @@ function setMeta(attribute, name, content) {
 export function applySeo() {
   const url = new URL(window.location.href);
   const isAdmin = url.pathname.startsWith('/admin');
-  const tab = ['result', 'analysis', 'strategy'].includes(url.searchParams.get('tab')) ? url.searchParams.get('tab') : 'result';
+  const tab = ['result', 'analysis', 'strategy', 'plans', 'account'].includes(url.searchParams.get('tab')) ? url.searchParams.get('tab') : 'result';
   const page = pages[tab];
   const canonicalPath = isAdmin ? '/admin' : url.pathname.startsWith('/app') ? `/app?tab=${tab}` : '/';
   const title = isAdmin ? 'CMS quản trị | Kết Quả XSMB' : url.pathname.startsWith('/app') ? page.title : 'Kết quả XSMB hôm nay | Tra cứu xổ số miền Bắc';
@@ -36,7 +38,7 @@ export function applySeo() {
 
   document.title = title;
   setMeta('name', 'description', description);
-  setMeta('name', 'robots', isAdmin || tab === 'strategy' ? 'noindex,follow,noarchive' : 'index,follow');
+  setMeta('name', 'robots', isAdmin || ['strategy','plans','account'].includes(tab) ? 'noindex,follow,noarchive' : 'index,follow');
   setMeta('property', 'og:title', title);
   setMeta('property', 'og:description', description);
   setMeta('property', 'og:url', `${origin}${canonicalPath}`);

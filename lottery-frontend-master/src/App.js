@@ -9,6 +9,8 @@ import NoticePopup from './NoticePopup';
 import { applySeo } from './seo';
 
 const API_URL = (process.env.REACT_APP_API_URL || '/api').replace(/\/$/, '');
+const appView = () => { const tab = new URLSearchParams(window.location.search).get('tab'); return ['strategy','plans','account'].includes(tab) ? 'strategy' : tab === 'analysis' ? 'analysis' : 'result'; };
+
 const prizeOrder = ['db', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7'];
 
 function getHeadsAndTails(draw) {
@@ -44,16 +46,19 @@ export default function App() {
   const [tripleInput, setTripleInput] = useState('');
   const [tripleWindow, setTripleWindow] = useState('3');
   const [tripleReport, setTripleReport] = useState(null);
-  const [activeView, setActiveView] = useState(new URLSearchParams(window.location.search).get('tab') || 'result');
+  const [activeView, setActiveView] = useState(appView);
 
   const headTail = useMemo(() => getHeadsAndTails(draw), [draw]);
   const maxFrequency = Math.max(...frequency.map((item) => item.frequency), 1);
+
+  useEffect(() => { const sync = () => { setActiveView(appView()); applySeo(); }; window.addEventListener('popstate', sync); return () => window.removeEventListener('popstate', sync); }, []);
 
   function selectView(view) {
     setActiveView(view);
     const nextUrl = new URL(window.location.href);
     nextUrl.searchParams.set('tab', view);
-    window.history.replaceState(null, '', nextUrl);
+    window.history.pushState(null, '', nextUrl);
+    window.dispatchEvent(new PopStateEvent('popstate'));
     applySeo();
   }
 
@@ -248,10 +253,10 @@ export default function App() {
           </article>
         </section>
 
-        {activeView === 'analysis' && <StrategyAccess><StatsPanel analysis={analysis} request={request} /></StrategyAccess>}
-        <section className="analysis-section" id="analysis">
-          <StrategyAccess><>
-          <StrategyPanel date={date} onDateChange={setDate} request={request} onError={setMessage} />
+        {['analysis','strategy'].includes(activeView) && <section className="analysis-section" id="analysis">
+          <StrategyAccess statisticsOnly={activeView !== 'strategy'}><>
+          {activeView === 'analysis' && <StatsPanel analysis={analysis} request={request} />}
+          {activeView === 'strategy' && <StrategyPanel date={date} onDateChange={setDate} request={request} onError={setMessage} />}
           <div className="analysis-intro"><p className="eyebrow">Bộ công thức nâng cao</p><h2>Phân tích theo khoảng ngày</h2><p>Chọn khoảng dữ liệu và nhóm giải. Kết quả được tính lại từ toàn bộ kỳ quay trong PostgreSQL.</p></div>
           <form className="analysis-filter" onSubmit={loadAnalysis}>
             <label>Từ ngày<DateInput value={analysisFrom} onChange={setAnalysisFrom} /></label>
@@ -269,9 +274,9 @@ export default function App() {
               <article className="panel analysis-card wide"><h3>Tổ hợp 2 số / 3 số</h3><p>Tạo từ 12 lô có tần suất cao nhất; tổng = tổng tần suất từng lô trong tổ hợp.</p><div className="combo-columns"><div><strong>2 số</strong>{analysis.pairs.slice(0, 8).map((item) => <span key={item.numbers.join()}>{item.numbers.join(' · ')} <b>{item.frequency}</b></span>)}</div><div><strong>3 số</strong>{analysis.triplesCombination.slice(0, 8).map((item) => <span key={item.numbers.join()}>{item.numbers.join(' · ')} <b>{item.frequency}</b></span>)}</div></div></article>
             </div>
           </>}
-          <article className="panel triple-panel"><h3>Tín hiệu bộ ba & 50 cặp</h3><p>Nhập ba lô của ngày đang chọn, ví dụ <b>00,01,02</b>. Một cặp được tính “về” nếu xuất hiện ít nhất một lần trong khung.</p><form onSubmit={loadTripleReport}><input value={tripleInput} onChange={(event) => setTripleInput(event.target.value)} placeholder="00,01,02" /><select value={tripleWindow} onChange={(event) => setTripleWindow(event.target.value)}><option value="2">Khung 2 ngày</option><option value="3">Khung 3 ngày</option></select><button>Phân tích 50 cặp</button></form>{tripleReport && <><p>{tripleReport.signals} tín hiệu lịch sử</p><div className="triple-results">{tripleReport.items.slice(0, 12).map((item) => <span key={item.numbers.join()}><b>{item.numbers.join('–')}</b> {item.wins} về / {item.misses} trượt · {item.rate}%</span>)}</div></>}</article>
+          {activeView === 'strategy' && <article className="panel triple-panel"><h3>Tín hiệu bộ ba & 50 cặp</h3><p>Nhập ba lô của ngày đang chọn, ví dụ <b>00,01,02</b>. Một cặp được tính “về” nếu xuất hiện ít nhất một lần trong khung.</p><form onSubmit={loadTripleReport}><input value={tripleInput} onChange={(event) => setTripleInput(event.target.value)} placeholder="00,01,02" /><select value={tripleWindow} onChange={(event) => setTripleWindow(event.target.value)}><option value="2">Khung 2 ngày</option><option value="3">Khung 3 ngày</option></select><button>Phân tích 50 cặp</button></form>{tripleReport && <><p>{tripleReport.signals} tín hiệu lịch sử</p><div className="triple-results">{tripleReport.items.slice(0, 12).map((item) => <span key={item.numbers.join()}><b>{item.numbers.join('–')}</b> {item.wins} về / {item.misses} trượt · {item.rate}%</span>)}</div></>}</article>}
           </></StrategyAccess>
-        </section>
+        </section>}
       </main>
     </div>
   );
