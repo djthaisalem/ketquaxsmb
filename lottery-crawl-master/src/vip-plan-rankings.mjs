@@ -16,8 +16,8 @@ async function calculateVipPlanRankings(client) {
     (SELECT MAX(draw_date)::text FROM (SELECT draw_date FROM lottery_prizes WHERE draw_date <= (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date GROUP BY draw_date HAVING SUM(cardinality(numbers))=27) complete) AS data_through`)).rows[0];
   for (const digits of [2,3]) for (const window of [1,2,3]) {
       const plans = await client.query(`SELECT id,name,stats_days,stats_months,
-        ((NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - CASE WHEN stats_months>0 THEN make_interval(months=>stats_months) ELSE make_interval(days=>stats_days) END + INTERVAL '1 day')::date::text AS from_date
-        FROM membership_plans WHERE status='active' AND plan_key IS NOT NULL`);
+        ($1::date - CASE WHEN stats_months>0 THEN make_interval(months=>stats_months) ELSE make_interval(days=>stats_days) END + INTERVAL '1 day')::date::text AS from_date
+        FROM membership_plans WHERE status='active' AND plan_key IS NOT NULL`,[bounds.data_through || bounds.to]);
       let ranked = [];
       if (plans.rows.length) {
         const earliestPlan = plans.rows.map(p=>p.from_date).sort()[0];
@@ -32,13 +32,13 @@ async function calculateVipPlanRankings(client) {
           return {id:Number(plan.id),name:plan.name,from:plan.from_date,to:bounds.data_through || bounds.to,samples,wins,winrate:samples ? Math.round(wins*1000/samples)/10 : null};
         }).filter(r=>r.samples>=5).sort((a,b)=>b.winrate-a.winrate || b.samples-a.samples);
       }
-      await client.query(`INSERT INTO vip_plan_rankings(number_size,window_size,payload,updated_at) VALUES($1,$2,$3,$4) ON CONFLICT(number_size,window_size) DO UPDATE SET payload=EXCLUDED.payload,updated_at=EXCLUDED.updated_at`,[digits,window,JSON.stringify({leader:ranked[0] || null,rankings:ranked,computedFor:bounds.to}),bounds.started_at]);
+      await client.query(`INSERT INTO vip_plan_rankings(number_size,window_size,payload,updated_at) VALUES($1,$2,$3,$4) ON CONFLICT(number_size,window_size) DO UPDATE SET payload=EXCLUDED.payload,updated_at=EXCLUDED.updated_at`,[digits,window,JSON.stringify({leader:ranked[0] || null,rankings:ranked,computedFor:bounds.to,version:2}),bounds.started_at]);
   }
 }
 
 export async function readVipPlanLeader(digits, window, client = pool) {
   const read = () => client.query(`SELECT payload,updated_at,
-    ((payload->>'computedFor') IS DISTINCT FROM (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text
+    ((payload->>'version') IS DISTINCT FROM '2' OR (payload->>'computedFor') IS DISTINCT FROM (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text
       OR GREATEST((SELECT MAX(updated_at) FROM lottery_draws),
         (SELECT MAX(generated_at) FROM vip_strategy_snapshots),
         (SELECT MAX(updated_at) FROM membership_plans)) > updated_at) AS stale

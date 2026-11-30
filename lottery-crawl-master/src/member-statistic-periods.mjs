@@ -14,10 +14,15 @@ export async function statisticBounds(client,member,key) {
   const allowed=statisticPeriods(member);
   const selected=key===undefined ? allowed.at(-1) : allowed.find(period=>period.key===key);
   if(!selected) { const error=new Error('Khung thống kê vượt quyền gói hoặc không hợp lệ.');error.status=403;throw error; }
-  const bounds=(await client.query(`SELECT (CASE WHEN $2::integer>0 THEN
-    (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date-make_interval(months=>$2::integer)+INTERVAL '1 day'
-    ELSE (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date-($1::integer-1) END)::date::text AS from,
-    (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text AS to`,[selected.days,selected.months])).rows[0];
+  const bounds=(await client.query(`WITH complete AS (
+    SELECT draw_date FROM lottery_prizes
+    WHERE draw_date <= (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+    GROUP BY draw_date HAVING SUM(cardinality(numbers))=27
+  ), anchor AS (SELECT MAX(draw_date) AS latest FROM complete), dates AS (
+    SELECT latest,COALESCE(latest,(NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date) AS end_date FROM anchor
+  ) SELECT (CASE WHEN $2::integer>0 THEN end_date-make_interval(months=>$2::integer)+INTERVAL '1 day'
+    ELSE end_date-($1::integer-1) END)::date::text AS from,
+    end_date::text AS to,latest::text AS data_through FROM dates`,[selected.days,selected.months])).rows[0];
   return {...bounds,...selected};
 }
 

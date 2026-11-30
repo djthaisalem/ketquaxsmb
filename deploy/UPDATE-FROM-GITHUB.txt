@@ -22,3 +22,16 @@ and any separately imposed account suspension. CMS admin login is separate.
 Incognito profiles or clearing cookies count as new devices. This identifies
 browser profiles, not physical hardware; copying both cookie and token cannot
 be distinguished from the same browser.
+
+Purchase renewal update (local, pending user release):
+- Paid purchases add to any future membership expiry, including another package.
+- Repeat purchases are enabled, including while another purchase awaits review.
+- Discount campaigns are versioned per package; changing percentage or end date
+  starts a new campaign. A member may reserve/redeem only one discounted order
+  per package/campaign. Rejected orders release the reservation. Sandbox is separate.
+- Existing old orders retain quoted amounts. Pre-update historical orders do not
+  have a reliable discount campaign marker and are not reclassified retroactively.
+- Public prediction showcase ranks saved VIP pairs across currently available paid
+  plans, uses historical D1 results before the target draw, and shows actual prior
+  draw matches. It does not assert snapshots were published before those draws.
+  Current pair numbers/formula are redacted from the public API and linked to VIP.

@@ -1,5 +1,6 @@
+import { buildVipResultPayload } from '../vip-result-history.mjs';
 import { issueMemberSession, deviceHash, tokenHash, DEVICE_LIMIT_MESSAGE } from '../member-devices.mjs';
-import { planPricing } from '../plan-pricing.mjs';
+import { planPricing, memberCheckoutPrice } from '../plan-pricing.mjs';
 import { apipayConfig } from '../apipay.mjs';
 import { statisticPeriods, statisticBounds, vipHistoryBounds } from '../member-statistic-periods.mjs';
 import { memberIdentity } from '../member-identity.mjs';
@@ -51,7 +52,7 @@ const memberRecord = async (id, client = pool) => {
     LEFT JOIN member_test_access t ON t.member_id=u.id AND t.plan_id=u.membership_plan_id AND t.enabled
     LEFT JOIN membership_plans p ON p.id = u.membership_plan_id
     LEFT JOIN membership_plans pending ON pending.id = u.pending_membership_plan_id
-    LEFT JOIN LATERAL (SELECT transaction_code FROM payment_requests WHERE member_id = u.id AND status = 'pending' ORDER BY created_at DESC LIMIT 1) payment ON TRUE
+    LEFT JOIN LATERAL (SELECT transaction_code FROM payment_requests WHERE member_id = u.id AND status = 'pending' ORDER BY created_at DESC,id DESC LIMIT 1) payment ON TRUE
     WHERE u.id = $1 AND u.status = 'active'`, [id]);
   if (!result.rowCount) return null;
   const member = result.rows[0];
@@ -60,10 +61,15 @@ const memberRecord = async (id, client = pool) => {
   return { ...member, statistic_periods: statisticPeriods({stats_days:paid ? member.stats_days : trial ? 3 : 0,stats_months:paid ? member.stats_months : 0}), access: paid ? member.is_test_account ? 'test' : 'paid' : trial ? 'trial' : 'free', trial_available: !member.trial_started_at && !member.trial_ends_at && !paid, stats_days: paid ? member.stats_days : trial ? 3 : 0, stats_months: paid ? member.stats_months : 0, vip_history_months: paid ? member.vip_history_months : 0, id: Number(member.id), membership_plan_id: member.membership_plan_id ? Number(member.membership_plan_id) : null, pending_membership_plan_id: member.pending_membership_plan_id ? Number(member.pending_membership_plan_id) : null, plan_price: member.plan_price ? Number(member.plan_price) : null, pending_plan_price: member.pending_plan_price ? Number(member.pending_plan_price) : null, trial_active: member.trial_ends_at ? new Date(member.trial_ends_at) > new Date() : false };
 };
 
-export const activePlans = async (_req, res, next) => {
+export const activePlans = async (req, res, next) => {
   try {
-    const result = await pool.query("SELECT id, name, price, duration_days, duration_months, stats_days, stats_months, vip_history_months, purchase_state, plan_key, features, discount_percent, discount_ends_on::text AS discount_ends_on FROM membership_plans WHERE status = 'active' AND plan_key IS NOT NULL ORDER BY CASE plan_key WHEN 'trial' THEN 0 WHEN 'week' THEN 1 WHEN 'month' THEN 2 WHEN 'quarter' THEN 3 WHEN 'half_year' THEN 4 ELSE 5 END, id");
-    return res.json({ plans: result.rows.map((plan) => ({ ...planPricing(plan), id: Number(plan.id), original_price: Number(plan.price), price: planPricing(plan).payable_price, duration_days: Number(plan.duration_days) })) });
+    const result = await pool.query("SELECT id, name, price, duration_days, duration_months, stats_days, stats_months, vip_history_months, purchase_state, plan_key, features, discount_percent, discount_campaign_id, discount_ends_on::text AS discount_ends_on FROM membership_plans WHERE status = 'active' AND plan_key IS NOT NULL ORDER BY CASE plan_key WHEN 'trial' THEN 0 WHEN 'week' THEN 1 WHEN 'month' THEN 2 WHEN 'quarter' THEN 3 WHEN 'half_year' THEN 4 ELSE 5 END, id");
+    const used=req.memberId ? (await pool.query("SELECT plan_id,discount_campaign_id FROM payment_requests WHERE member_id=$1 AND status IN ('pending','approved') AND discount_percent_snapshot>0 AND NOT discount_sandbox",[req.memberId])).rows : [];
+    return res.json({ plans: result.rows.map(plan => {
+      const consumed=used.some(row=>String(row.plan_id)===String(plan.id) && String(row.discount_campaign_id)===String(plan.discount_campaign_id));
+      const pricing=planPricing(consumed ? {...plan,discount_percent:0} : plan);
+      return {...pricing,id:Number(plan.id),original_price:Number(plan.price),price:pricing.payable_price,discount_used:consumed,duration_days:Number(plan.duration_days)};
+    }) });
   } catch (error) { return next(error); }
 };
 
@@ -193,16 +199,13 @@ export const requestPlan = async (req, res, next) => {
     await client.query('BEGIN');
     const owner = await client.query("SELECT id FROM cms_users WHERE id = $1 AND status = 'active' FOR UPDATE", [req.memberId]);
     if (!owner.rowCount) throw paymentError(403, 'Tài khoản không còn hoạt động.');
-    const pending = await client.query("SELECT id FROM payment_requests WHERE member_id = $1 AND status = 'pending' LIMIT 1", [req.memberId]);
-    if (pending.rowCount) throw paymentError(409, 'Bạn còn một yêu cầu thanh toán đang chờ đối soát.');
-    const plan = await client.query("SELECT id, name, price, duration_days, duration_months, purchase_state, discount_percent, discount_ends_on::text AS discount_ends_on FROM membership_plans WHERE id = $1 AND status = 'active' FOR SHARE", [planId]);
+    const plan = await client.query("SELECT id, name, price, duration_days, duration_months, purchase_state, discount_percent, discount_campaign_id, discount_ends_on::text AS discount_ends_on FROM membership_plans WHERE id = $1 AND status = 'active' FOR SHARE", [planId]);
     if (!plan.rowCount) throw paymentError(404, 'Gói thành viên không tồn tại.');
     const configured = await client.query("SELECT setting_value FROM api_settings WHERE setting_key = 'payment_gateways'");
     const settings = configured.rows[0]?.setting_value?.[paymentMethod];
     if (settings?.enabled !== true) throw paymentError(400, 'Phương thức thanh toán chưa được bật.');
     const payment = plan.rows[0];
     if (payment.purchase_state !== 'available' || Number(payment.price) <= 0) throw paymentError(409, 'Gói này chưa mở mua. Gói thử nghiệm được kích hoạt bằng nút Dùng thử.');
-    payment.price = planPricing(payment).payable_price;
     const instructions = paymentMethod === 'vietqr' ? {
       bankCode: settings.bankCode || '', accountNumber: settings.accountNumber || '',
       accountName: settings.accountName || '',
@@ -210,17 +213,20 @@ export const requestPlan = async (req, res, next) => {
     if (instructions && (!/^[A-Za-z0-9]{2,20}$/.test(instructions.bankCode) || !/^\d{4,40}$/.test(instructions.accountNumber) || !instructions.accountName.trim())) {
       throw paymentError(400, 'Thông tin tài khoản nhận tiền chưa đầy đủ.');
     }
+    const quote=await memberCheckoutPrice(client,payment,req.memberId,{method:paymentMethod,instructions});
+    payment.price=quote.payable_price;
     let created = await client.query(`SELECT id, transaction_code, amount, plan_duration_days, payment_instructions
       FROM payment_requests WHERE member_id = $1 AND plan_id = $2 AND payment_method = $3
         AND amount = $4 AND plan_duration_days = $5 AND plan_duration_months IS NOT DISTINCT FROM $7::integer AND status = 'draft' AND payment_instructions IS NOT DISTINCT FROM $6::jsonb
-      ORDER BY id DESC LIMIT 1`, [req.memberId, payment.id, paymentMethod, payment.price, payment.duration_days, JSON.stringify(instructions), payment.duration_months]);
+        AND discount_campaign_id IS NOT DISTINCT FROM $8::bigint AND discount_percent_snapshot=$9
+      ORDER BY id DESC LIMIT 1`, [req.memberId, payment.id, paymentMethod, payment.price, payment.duration_days, JSON.stringify(instructions), payment.duration_months,quote.campaign,quote.applied_discount]);
     for (let attempt = 0; !created.rowCount && attempt < 5; attempt += 1) {
       created = await client.query(`INSERT INTO payment_requests
-        (member_id, plan_id, payment_method, amount, transaction_code, status, plan_duration_days, payment_instructions, plan_duration_months)
-        VALUES ($1, $2, $3, $4, $5, 'draft', $6, $7, $8)
+        (member_id, plan_id, payment_method, amount, transaction_code, status, plan_duration_days, payment_instructions, plan_duration_months,discount_campaign_id,discount_percent_snapshot,original_amount)
+        VALUES ($1, $2, $3, $4, $5, 'draft', $6, $7, $8,$9,$10,$11)
         ON CONFLICT (transaction_code) WHERE transaction_code IS NOT NULL DO NOTHING
         RETURNING id, transaction_code, amount, plan_duration_days, payment_instructions`,
-      [req.memberId, payment.id, paymentMethod, payment.price, transactionCode(), payment.duration_days, JSON.stringify(instructions), payment.duration_months]);
+      [req.memberId, payment.id, paymentMethod, payment.price, transactionCode(), payment.duration_days, JSON.stringify(instructions), payment.duration_months,quote.campaign,quote.applied_discount,quote.original_amount]);
     }
     if (!created.rowCount) throw new Error('Không tạo được mã giao dịch duy nhất.');
     const member = await memberRecord(req.memberId, client);
@@ -259,10 +265,8 @@ export const submitPaymentRequest = async (req, res, next) => {
       return res.json({ ok: true, status: payment.status });
     }
     if (payment.status !== 'draft') throw paymentError(409, 'Yêu cầu này đã được xử lý.');
-    const pending = await client.query("SELECT id FROM payment_requests WHERE member_id = $1 AND status = 'pending' AND id <> $2 LIMIT 1", [req.memberId, payment.id]);
-    if (pending.rowCount) throw paymentError(409, 'Bạn còn một yêu cầu thanh toán đang chờ đối soát.');
     await client.query("UPDATE payment_requests SET status = 'pending', updated_at = NOW() WHERE id = $1 AND status = 'draft'", [payment.id]);
-    await client.query('UPDATE cms_users SET pending_membership_plan_id = $1, updated_at = NOW() WHERE id = $2', [payment.plan_id, req.memberId]);
+    await client.query("UPDATE cms_users SET pending_membership_plan_id=(SELECT plan_id FROM payment_requests WHERE member_id=$1 AND status='pending' ORDER BY created_at DESC,id DESC LIMIT 1),updated_at=NOW() WHERE id=$1",[req.memberId]);
     await client.query('COMMIT');
     void notifyTelegram(`Yêu cầu thanh toán mới #${payment.id}\nMã giao dịch: ${payment.transaction_code}\nUser: ${payment.username}\nGói: ${payment.plan_name}\nSố tiền: ${Number(payment.amount).toLocaleString('vi-VN')}đ\nThanh toán: ${paymentLabels[payment.payment_method]}`);
     return res.json({ ok: true, status: 'pending' });
@@ -309,15 +313,23 @@ export const vipHistory = async (_req, res, next) => {
     const numberSize = String(_req.query.numberSize) === '3' ? 3 : 2;
     const window = ['1', '2', '3'].includes(String(_req.query.window)) ? Number(_req.query.window) : 3;
     const bounds=await vipHistoryBounds(pool,_req.vipMember,_req.query.period,_req.query.from,_req.query.to);
-    const result = await pool.query(`SELECT target_date::text AS date, vip_mode, number_size, window_size, payload
-      FROM vip_result_history
-      WHERE number_size = $1 AND window_size = $2 AND target_date >= $3::date AND target_date <= $4::date
-      ORDER BY target_date DESC, vip_mode
-      LIMIT 740`, [numberSize, window, bounds.from, bounds.to]);
+    const [result, prizes] = await Promise.all([
+      pool.query(`SELECT target_date::text AS date,vip_mode,number_size,window_size,payload
+        FROM vip_strategy_snapshots WHERE number_size=$1 AND window_size=$2 AND target_date BETWEEN $3::date AND $4::date
+        ORDER BY target_date DESC,vip_mode LIMIT 740`,[numberSize,window,bounds.from,bounds.to]),
+      pool.query(`SELECT draw_date::text AS date,numbers FROM lottery_prizes WHERE draw_date BETWEEN $1::date AND $2::date`,[bounds.from,bounds.max]),
+    ]);
+    const actual=new Map();
+    prizes.rows.forEach(row=>actual.set(row.date,[...(actual.get(row.date)||[]),...row.numbers.map(String)]));
     const grouped = new Map();
-    result.rows.forEach((row) => {
-      if (!grouped.has(row.date)) grouped.set(row.date, { date: row.date, items: [] });
-      grouped.get(row.date).items.push({ vipMode: row.vip_mode, numberSize: row.number_size, window: row.window_size, ...row.payload });
+    result.rows.forEach(row => {
+      const payload=buildVipResultPayload({...row,target_date:row.date},actual);
+      if (!payload.byDay[0]?.available) return;
+      payload.completedDays=payload.byDay.filter(day=>day.available).length;
+      payload.settled=payload.completedDays===row.window_size;
+      payload.byDay=payload.byDay.filter(day=>day.available);
+      if (!grouped.has(row.date)) grouped.set(row.date,{date:row.date,items:[]});
+      grouped.get(row.date).items.push({vipMode:row.vip_mode,numberSize:row.number_size,window:row.window_size,...payload});
     });
     const days = [...grouped.values()];
     return res.json({ numberSize, window, bounds, days });

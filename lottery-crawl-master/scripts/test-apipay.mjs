@@ -41,6 +41,7 @@ try {
  const migration=await readFile(new URL('../sql/017_apipay.sql',import.meta.url),'utf8');
  await pool.query(migration);await pool.query(migration);checks++;
  await pool.query(await readFile(new URL('../sql/018_plan_discounts.sql',import.meta.url),'utf8'));
+ await pool.query(await readFile(new URL('../sql/020_purchase_renewals.sql',import.meta.url),'utf8'));
  await pool.query("INSERT INTO cms_users(id,username) VALUES(1,'apipay-fixture-a'),(2,'apipay-fixture-b'),(3,'manual-fixture'),(4,'race-fixture'),(5,'reject-fixture')");
  const appUrl=new URL(process.env.DATABASE_URL);appUrl.searchParams.set('options','-c search_path='+schema+',public');process.env.DATABASE_URL=appUrl.toString();
  const {updatePaymentRequest,listNotifications}=await import('../src/controllers/admin.controller.mjs');
@@ -126,6 +127,17 @@ try {
  check(discounted.amount===79200 && sentAmount==='79200','APIpay uses discounted server amount');
  check((await invoke(h.webhook,signed({...eventFor(discounted,'promo-tx'),data:{...eventFor(discounted,'promo-tx').data,amount:'99000'}}))).code===422,'APIpay webhook checks discounted amount exactly');
  check((await invoke(h.webhook,signed(eventFor(discounted,'promo-tx')))).body.granted===true,'Correct discounted payment grants full frozen term');
+ const repeat=(await invoke(h.checkout,{memberId:5,body:{planId:1}})).body.paymentRequest;
+ check(repeat.amount===99000,'APIpay second purchase returns to original price');
+ const beforeRepeat=(await pool.query('SELECT membership_expires_at FROM cms_users WHERE id=5')).rows[0].membership_expires_at;
+ check((await invoke(h.webhook,signed(eventFor(repeat,'repeat-full-tx')))).body.granted===true,'Full-price APIpay repeat is approved');
+ check((await pool.query("SELECT abs(EXTRACT(EPOCH FROM membership_expires_at-($1::timestamptz+INTERVAL '7 days')))<1 AS ok FROM cms_users WHERE id=5",[beforeRepeat])).rows[0].ok,'APIpay repeat adds time to existing expiry');
+
+ await pool.query("INSERT INTO membership_plans(id,name,price,duration_days,duration_months,purchase_state) VALUES(3,'Fixture month',200000,30,1,'available')");
+ await pool.query("UPDATE cms_users SET membership_plan_id=1,membership_expires_at='2027-01-31 00:30:00+07' WHERE id=5");
+ const calendarOrder=(await invoke(h.checkout,{memberId:5,body:{planId:3}})).body.paymentRequest;
+ check((await invoke(h.webhook,signed(eventFor(calendarOrder,'calendar-tx')))).body.granted===true,'Calendar-month APIpay purchase approved');
+ check((await pool.query('SELECT membership_expires_at FROM cms_users WHERE id=5')).rows[0].membership_expires_at.toISOString()==='2027-02-27T17:30:00.000Z','Calendar extension follows Vietnam date at month-end midnight');
  env.APIPAY_ENABLED='false';
  check((await invoke(h.checkout,{memberId:1,body:{planId:1}})).code===503,'Off switch blocks checkout');
  console.log(`PASS: ${checks} APIpay checks; provider mocked; isolated database schema only.`);

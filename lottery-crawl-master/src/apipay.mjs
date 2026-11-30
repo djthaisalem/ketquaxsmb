@@ -1,4 +1,4 @@
-import { planPricing } from './plan-pricing.mjs';
+import { memberCheckoutPrice } from './plan-pricing.mjs';
 import crypto from 'node:crypto';
 import { isPositiveId, paymentError } from './payment-validation.mjs';
 
@@ -32,17 +32,16 @@ export function createApipayHandlers({ pool, notify = async () => {}, env = proc
       if (!member.rowCount) throw paymentError(403, 'Tài khoản không hoạt động.');
       const plan = (await client.query("SELECT * FROM membership_plans WHERE id=$1 AND status='active' FOR SHARE", [req.body.planId])).rows[0];
       if (!plan || plan.purchase_state !== 'available' || !Number.isSafeInteger(Number(plan.price)) || Number(plan.price) <= 0) throw paymentError(409, 'Gói này chưa mở mua.');
-      plan.price = planPricing(plan).payable_price;
-      const pending = await client.query("SELECT 1 FROM payment_requests WHERE member_id=$1 AND status='pending'", [req.memberId]);
-      if (pending.rowCount) throw paymentError(409, 'Bạn còn yêu cầu đang chờ đối soát.');
+      const quote=await memberCheckoutPrice(client,plan,req.memberId,{method:'apipay',sandbox:cfg.sandbox,bankId:cfg.bankId});
+      plan.price=quote.payable_price;
       const existing = await client.query(`SELECT o.*,r.amount,r.status FROM apipay_orders o JOIN payment_requests r ON r.id=o.payment_request_id
         WHERE r.member_id=$1 AND r.plan_id=$2 AND r.status='draft' AND o.sandbox=$3 AND o.bank_public_id=$4 AND r.amount=$5
-        AND r.plan_duration_days=$6 AND r.plan_duration_months IS NOT DISTINCT FROM $7::integer ORDER BY r.id DESC LIMIT 1`,
-      [req.memberId, plan.id, cfg.sandbox, cfg.bankId, plan.price, plan.duration_days, plan.duration_months]);
+        AND r.plan_duration_days=$6 AND r.plan_duration_months IS NOT DISTINCT FROM $7::integer AND r.discount_campaign_id IS NOT DISTINCT FROM $8::bigint AND r.discount_percent_snapshot=$9 ORDER BY r.id DESC LIMIT 1`,
+      [req.memberId, plan.id, cfg.sandbox, cfg.bankId, plan.price, plan.duration_days, plan.duration_months,quote.campaign,quote.applied_discount]);
       if (existing.rowCount) { await client.query('COMMIT'); return res.json({ paymentRequest: responseOrder(existing.rows[0]) }); }
       const code = crypto.randomBytes(4).toString('hex').toUpperCase(), content = `XSMB${code}`;
-      const payment = (await client.query(`INSERT INTO payment_requests(member_id,plan_id,payment_method,amount,transaction_code,status,plan_duration_days,plan_duration_months)
-        VALUES($1,$2,'apipay',$3,$4,'draft',$5,$6) RETURNING id`, [req.memberId, plan.id, plan.price, code, plan.duration_days, plan.duration_months])).rows[0];
+      const payment = (await client.query(`INSERT INTO payment_requests(member_id,plan_id,payment_method,amount,transaction_code,status,plan_duration_days,plan_duration_months,discount_campaign_id,discount_percent_snapshot,original_amount,discount_sandbox)
+        VALUES($1,$2,'apipay',$3,$4,'draft',$5,$6,$7,$8,$9,$10) RETURNING id`, [req.memberId, plan.id, plan.price, code, plan.duration_days, plan.duration_months,quote.campaign,quote.applied_discount,quote.original_amount,cfg.sandbox])).rows[0];
       let response, body;
       try {
         response = await fetcher('https://app.apipay.vn/v1/client/payment-requests', { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
@@ -103,8 +102,8 @@ export function createApipayHandlers({ pool, notify = async () => {}, env = proc
       if (!cfg.sandbox && order.status === 'draft') {
         const plan = await client.query("SELECT id FROM membership_plans WHERE id=$1 AND status='active' FOR SHARE", [order.plan_id]);
         if (!plan.rowCount) throw paymentError(409, 'Gói cần quản trị viên đối soát.');
-        await client.query(`UPDATE cms_users SET membership_expires_at=(CASE WHEN membership_plan_id=$1 AND membership_expires_at>NOW() THEN membership_expires_at ELSE NOW() END)
-          + CASE WHEN $4::integer IS NOT NULL THEN make_interval(months=>$4::integer) ELSE $2 * INTERVAL '1 day' END,membership_plan_id=$1,updated_at=NOW() WHERE id=$3`,
+        await client.query(`UPDATE cms_users SET membership_expires_at=(((CASE WHEN membership_expires_at>NOW() AND EXISTS (SELECT 1 FROM membership_plans current_plan WHERE current_plan.id=cms_users.membership_plan_id AND current_plan.price>0) THEN membership_expires_at ELSE NOW() END) AT TIME ZONE 'Asia/Ho_Chi_Minh')
+          + CASE WHEN $4::integer IS NOT NULL THEN make_interval(months=>$4::integer) ELSE $2 * INTERVAL '1 day' END) AT TIME ZONE 'Asia/Ho_Chi_Minh',membership_plan_id=$1,updated_at=NOW() WHERE id=$3`,
         [order.plan_id, order.plan_duration_days, order.member_id, order.plan_duration_months]);
         await client.query("UPDATE payment_requests SET status='approved',reviewed_by='apipay-webhook',reviewed_at=NOW(),updated_at=NOW() WHERE id=$1", [orderId]);
         granted = true;

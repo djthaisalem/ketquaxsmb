@@ -6,10 +6,10 @@ const addDays = (date, amount) => {
   return value.toISOString().slice(0, 10);
 };
 
-function resultPayload(snapshot, actual) {
+export function buildVipResultPayload(snapshot, actual) {
   const candidates = new Map();
   const addCandidates = (targets, source) => {
-    (targets || []).forEach((number) => {
+    (targets || []).map(String).filter(number => new RegExp(`^\\d{${snapshot.number_size}}$`).test(number)).forEach((number) => {
       if (!candidates.has(number)) candidates.set(number, { number, sources: [] });
       candidates.get(number).sources.push(source);
     });
@@ -23,13 +23,15 @@ function resultPayload(snapshot, actual) {
   const pending = new Set(candidates.keys());
   const byDay = Array.from({ length: snapshot.window_size }, (_, offset) => {
     const date = addDays(snapshot.target_date, offset);
-    const appeared = (actual.get(date) || []).filter((number) => number.length >= snapshot.number_size).map((number) => number.slice(-snapshot.number_size));
+    const values = actual.get(date) || [];
+    const available = values.length === 27 && values.every(number => /^\d{2,5}$/.test(String(number)));
+    const appeared = (available ? values.map(String) : []).filter((number) => number.length >= snapshot.number_size).map((number) => number.slice(-snapshot.number_size));
     const matched = [...new Set(appeared.filter((number) => pending.has(number)))];
     matched.forEach((number) => pending.delete(number));
     return {
       day: offset + 1,
       date,
-      available: actual.has(date),
+      available,
       hits: appeared.filter((number) => matched.includes(number)).length,
       matched,
       evidence: matched.map((number) => ({ number, sources: [...new Set(candidates.get(number).sources)] })),
@@ -57,7 +59,7 @@ export async function storeVipResultHistory(targetDate) {
   const actual = new Map();
   prizes.rows.forEach((row) => actual.set(row.draw_date, [...(actual.get(row.draw_date) || []), ...row.numbers]));
   for (const snapshot of snapshots.rows) {
-    const payload = resultPayload(snapshot, actual);
+    const payload = buildVipResultPayload(snapshot, actual);
     await pool.query(`INSERT INTO vip_result_history (target_date, vip_mode, number_size, window_size, payload, generated_at)
       VALUES ($1, $2, $3, $4, $5, NOW())
       ON CONFLICT (target_date, vip_mode, number_size, window_size)

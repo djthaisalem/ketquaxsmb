@@ -218,8 +218,8 @@ export const updatePaymentRequest = async (req, res, next) => {
       const plan = await client.query("SELECT id FROM membership_plans WHERE id = $1 AND status = 'active' FOR SHARE", [payment.plan_id]);
       if (!plan.rowCount) throw paymentError(409, 'Gói này không còn hoạt động.');
       await client.query(`UPDATE cms_users SET
-        membership_expires_at = (CASE WHEN membership_plan_id = $1 AND membership_expires_at > NOW()
-          THEN membership_expires_at ELSE NOW() END) + CASE WHEN $4::integer IS NOT NULL THEN make_interval(months => $4::integer) ELSE $2 * INTERVAL '1 day' END,
+        membership_expires_at = (((CASE WHEN membership_expires_at > NOW() AND EXISTS (SELECT 1 FROM membership_plans current_plan WHERE current_plan.id=cms_users.membership_plan_id AND current_plan.price>0)
+          THEN membership_expires_at ELSE NOW() END) AT TIME ZONE 'Asia/Ho_Chi_Minh') + CASE WHEN $4::integer IS NOT NULL THEN make_interval(months => $4::integer) ELSE $2 * INTERVAL '1 day' END) AT TIME ZONE 'Asia/Ho_Chi_Minh',
         membership_plan_id = $1, updated_at = NOW() WHERE id = $3`,
       [payment.plan_id, payment.plan_duration_days, memberId, payment.plan_duration_months]);
     }
@@ -361,7 +361,7 @@ export const updatePlan = async (req, res, next) => {
     if (editingDetails && (!name?.trim() || !Number.isInteger(Number(price)) || Number(price) < 0 || !Number.isInteger(Number(durationDays)) || Number(durationDays) < 1 || !Array.isArray(features))) return res.status(400).json({ error: 'Plan details are invalid.' });
     if (!['active', 'inactive'].includes(status)) return res.status(400).json({ error: 'Trạng thái chưa hợp lệ.' });
     const result = editingDetails
-      ? await pool.query('UPDATE membership_plans SET name = $1, price = $2, duration_days = $3, features = $4, status = $5, discount_percent=COALESCE($7,discount_percent), discount_ends_on=CASE WHEN $7::integer IS NULL THEN discount_ends_on ELSE $8::date END, updated_at = NOW() WHERE id = $6 RETURNING *', [name.trim(), Number(price), Number(durationDays), JSON.stringify(features), status, req.params.id, discount?.percent ?? null, discount?.end ?? null])
+      ? await pool.query('UPDATE membership_plans SET name = $1, price = $2, duration_days = $3, features = $4, status = $5, discount_campaign_id=CASE WHEN $7::integer IS NOT NULL AND (discount_percent IS DISTINCT FROM $7::integer OR discount_ends_on IS DISTINCT FROM $8::date) THEN discount_campaign_id+1 ELSE discount_campaign_id END, discount_percent=COALESCE($7,discount_percent), discount_ends_on=CASE WHEN $7::integer IS NULL THEN discount_ends_on ELSE $8::date END, updated_at = NOW() WHERE id = $6 RETURNING *', [name.trim(), Number(price), Number(durationDays), JSON.stringify(features), status, req.params.id, discount?.percent ?? null, discount?.end ?? null])
       : await pool.query('UPDATE membership_plans SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING *', [status, req.params.id]);
     if (!result.rowCount) return res.status(404).json({ error: 'Không tìm thấy gói.' });
     return res.json({ plan: asPlan(result.rows[0]) });

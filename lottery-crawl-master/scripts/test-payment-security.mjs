@@ -53,6 +53,7 @@ try {
   await db.query(await readFile(new URL('../sql/016_member_identity.sql', import.meta.url), 'utf8'));
   await db.query(await readFile(new URL('../sql/018_plan_discounts.sql', import.meta.url), 'utf8'));
   await db.query(await readFile(new URL('../sql/019_member_devices.sql', import.meta.url), 'utf8'));
+ await db.query(await readFile(new URL('../sql/020_purchase_renewals.sql',import.meta.url),'utf8'));
   await db.query(`INSERT INTO api_settings(setting_key,setting_value) VALUES ('payment_gateways',$1)
     ON CONFLICT(setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value`, [JSON.stringify({vietqr:{enabled:true,bankCode:'VCB',accountNumber:'123456789',accountName:'TEST RECEIVER'},momo:{enabled:true}})]);
 
@@ -164,8 +165,8 @@ try {
   const second=(await create(alice)).body.paymentRequest;
   const alternative=(await create(alice,{paymentMethod:'momo'})).body.paymentRequest;
   check((await submit(alice,second.id)).status===200,'New request submitted');
-  check((await create(alice,{paymentMethod:'momo'})).status===409,'New QR blocked while another payment awaits review');
-  check((await submit(alice,alternative.id)).status===409,'Second pending request blocked without overwriting first');
+  check((await create(alice,{paymentMethod:'momo'})).status===200,'New QR remains available while another payment awaits review');
+  check((await submit(alice,alternative.id)).status===200,'Additional purchase may be submitted while another order is pending');
   const prior=(await db.query('SELECT pending_membership_plan_id FROM cms_users WHERE id=$1',[alice.id])).rows[0];
   check(String(prior.pending_membership_plan_id)===String(plan),'Pending plan remains consistent');
   check((await review(second.id,'rejected')).status===200,'Admin rejection works');
@@ -202,6 +203,7 @@ try {
   check((await db.query('SELECT status FROM payment_requests WHERE id=$1',[rollbackOrder.id])).rows[0].status==='pending','Failed approval rolls back order and grant');
   await db.query('DROP TRIGGER fail_payment_review ON payment_requests; DROP FUNCTION fail_payment_review()');
   check((await review(rollbackOrder.id)).status===200,'Approval succeeds after recoverable storage failure');
+  check((await db.query("SELECT membership_expires_at<NOW()+INTERVAL '31 days' AS ok FROM cms_users WHERE id=$1",[alice.id])).rows[0].ok,'Unpaid free-plan future expiry cannot be converted into free paid subscription time');
   const grant=await request('POST','/admin/users',{username:'payment_direct_grant',membershipPlanId:plan},adminToken);
   check(grant.status===201 && grant.body.user.membership_expires_at,'Direct admin grant receives finite term');
   const otherSession=await request('POST','/lottery/member/login',{username:'payment_bob@example.invalid',password:'PaymentTest123!'});
@@ -245,7 +247,8 @@ try {
   check(defaultVip.status===200 && defaultVip.body.date===nextTarget,'Default VIP targets the next draw instead of returning stale snapshots');
   await db.query(`INSERT INTO homepage_forecasts(target_date,category,numbers,formula,rate,wins,signals)
     VALUES ($1::date-1,'2so','["12","99"]','Test forecast',40,40,100)`,[today]);
-  const homepage=await request('GET','/lottery/homepage-forecasts');
+  check((await request('GET','/lottery/homepage-forecasts')).status===401,'Legacy forecast API cannot leak current VIP pairs publicly');
+  const homepage=await request('GET','/lottery/homepage-forecasts',undefined,trialUser.token);
   const historicalCard=homepage.body.items.find(item=>item.category==='2so' && item.target_date!==today);
   check(historicalCard?.is_result && historicalCard.hits===1 && historicalCard.numbers.join(',')==='12','Homepage matches actual prizes when VIP history has not been built');
   const highlights=await request('GET','/lottery/homepage-highlights');
@@ -290,8 +293,8 @@ try {
   const paidStats=await request('GET','/lottery/member/statistics?days=30',undefined,trialUser.token);
   check(paidStats.status===200 && paidStats.body.days===7 && paidStats.body.drawDays===7,'Paid week unlocks seven-day window after trial expiry');
   const history=await request('GET','/lottery/member/vip-history?window=1&days=365',undefined,trialUser.token);
-  check(history.status===200 && history.body.days.length===2,'History includes misses and respects week cutoff despite client override');
-  check(history.body.days[0].items[0].hits===0,'Losing history not hidden');
+  check(history.status===200 && history.body.days.length===7,'History reads seven complete days from original snapshots despite client override');
+  check(history.body.days[0].items[0].hits===1,'Stale cached zero cannot override actual snapshot matches');
   check((await request('POST','/admin/users',{username:'blocked_soon',membershipPlanId:halfYear.id},adminToken)).status===400,'Admin editor cannot accidentally grant a coming-soon package');
   await db.query("UPDATE cms_users SET membership_plan_id=$1,membership_expires_at=NOW()+INTERVAL '3 months' WHERE id=$2",[halfYear.id,trialUser.id]);
   // Coming-soon price=0 never grants paid access even if the foreign key is forged.
@@ -299,20 +302,22 @@ try {
   await db.query("UPDATE cms_users SET membership_plan_id=$1,membership_expires_at=NOW()+INTERVAL '7 days' WHERE id=$2",[week.id,trialUser.id]);
   const monthOrder=await request('POST','/lottery/member/plan-request',{planId:month.id,paymentMethod:'vietqr'},trialUser.token);
   check((await db.query('SELECT plan_duration_months FROM payment_requests WHERE id=$1',[monthOrder.body.paymentRequest.id])).rows[0].plan_duration_months===1,'Order snapshots calendar month term');
+  const monthBase=(await db.query('SELECT membership_expires_at FROM cms_users WHERE id=$1',[trialUser.id])).rows[0].membership_expires_at;
   await submit(trialUser,monthOrder.body.paymentRequest.id);await review(monthOrder.body.paymentRequest.id);
-  check((await db.query("SELECT abs(EXTRACT(EPOCH FROM (membership_expires_at-(NOW()+INTERVAL '1 month'))))<10 ok FROM cms_users WHERE id=$1",[trialUser.id])).rows[0].ok,'Month approval uses calendar month');
+  check((await db.query("SELECT abs(EXTRACT(EPOCH FROM (membership_expires_at-($2::timestamptz+INTERVAL '1 month'))))<10 ok FROM cms_users WHERE id=$1",[trialUser.id,monthBase])).rows[0].ok,'Month purchase adds a calendar month to existing expiry');
   const monthStats=await request('GET','/lottery/member/statistics?months=12',undefined,trialUser.token);
   const monthFrom=(await db.query("SELECT ((NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date-INTERVAL '1 month'+INTERVAL '1 day')::date::text AS date")).rows[0].date;
   check(monthStats.body.months===1 && monthStats.body.from===monthFrom,'Month uses calendar boundary and ignores forged larger query');
   const quarterOrder=await request('POST','/lottery/member/plan-request',{planId:quarter.id,paymentMethod:'vietqr'},trialUser.token);
   check(quarterOrder.status===200 && quarterOrder.body.paymentRequest.amount===999000,'Quarter checkout at server price');
+  const quarterBase=(await db.query('SELECT membership_expires_at FROM cms_users WHERE id=$1',[trialUser.id])).rows[0].membership_expires_at;
   await submit(trialUser,quarterOrder.body.paymentRequest.id);await review(quarterOrder.body.paymentRequest.id);
-  check((await db.query("SELECT abs(EXTRACT(EPOCH FROM (membership_expires_at-(NOW()+INTERVAL '3 months'))))<10 ok FROM cms_users WHERE id=$1",[trialUser.id])).rows[0].ok,'Quarter approval grants three calendar months');
+  check((await db.query("SELECT abs(EXTRACT(EPOCH FROM (membership_expires_at-($2::timestamptz+INTERVAL '3 months'))))<10 ok FROM cms_users WHERE id=$1",[trialUser.id,quarterBase])).rows[0].ok,'Different-plan purchase preserves remaining time and adds three months');
   const quarterStats=await request('GET','/lottery/member/statistics?months=12',undefined,trialUser.token);
   const quarterFrom=(await db.query("SELECT ((NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date-INTERVAL '3 months'+INTERVAL '1 day')::date::text AS date")).rows[0].date;
   check(quarterStats.body.months===3 && quarterStats.body.from===quarterFrom && quarterStats.body.vipSummary.from===quarterFrom,'Quarter has three months statistics and VIP summaries');
   const quarterHistory=await request('GET','/lottery/member/vip-history?window=1',undefined,trialUser.token);
-  check(quarterHistory.body.days.length===3,'Quarter exposes earlier VIP results within three-month entitlement');
+  check(quarterHistory.body.days.length===9,'Quarter includes earlier complete snapshots and excludes cache-only dates');
   await db.query("UPDATE cms_users SET membership_expires_at=NOW()-INTERVAL '1 second' WHERE id=$1",[trialUser.id]);
   check((await request('GET','/lottery/member/statistics',undefined,trialUser.token)).status===403,'Expired quarter cannot read statistics');
   check((await request('GET','/lottery/member/account',undefined,trialUser.token)).body.member.access==='free','Expired subscription returns to free entitlement');
@@ -388,12 +393,39 @@ try {
   await db.query("UPDATE api_settings SET setting_value=$1 WHERE setting_key='payment_gateways'",[JSON.stringify({vietqr:{enabled:true,bankCode:'VCB',accountNumber:'123456789',accountName:'FIXTURE'}})]);
   const discounted=await request('POST','/lottery/member/plan-request',{planId:promoPlan.id,paymentMethod:'vietqr',amount:1,discountPercent:99},promoUser.token);
   check(discounted.status===200 && discounted.body.paymentRequest.amount===80000,'Manual payment ignores client price and applies server discount');
+  const concurrentPromo=await Promise.all(Array.from({length:4},()=>request('POST','/lottery/member/plan-request',{planId:promoPlan.id,paymentMethod:'vietqr'},promoUser.token)));
+  check(concurrentPromo.every(r=>r.status===200 && r.body.paymentRequest.id===discounted.body.paymentRequest.id),'Concurrent discounted checkouts reuse one reserved order');
+  await db.query("UPDATE api_settings SET setting_value=setting_value || '{\"momo\":{\"enabled\":true}}'::jsonb WHERE setting_key='payment_gateways'");
+  const otherMethod=await request('POST','/lottery/member/plan-request',{planId:promoPlan.id,paymentMethod:'momo'},promoUser.token);
+  check(otherMethod.status===200 && otherMethod.body.paymentRequest.amount===100000,'Changing payment method cannot create a second discounted order');
+  await submit(promoUser,discounted.body.paymentRequest.id);
+  check((await request('GET','/lottery/member/plans',undefined,promoUser.token)).body.plans.find(p=>p.id===promoPlan.id).price===100000,'Next purchase catalog uses original price while first discounted order awaits review');
+  await review(discounted.body.paymentRequest.id);
+  const ownPlans=(await request('GET','/lottery/member/plans',undefined,promoUser.token)).body.plans;
+  check(ownPlans.find(p=>p.id===promoPlan.id).price===100000 && ownPlans.find(p=>p.id===promoPlan.id).discount_used,'Paid discount is consumed in personalized catalog');
+  const repeatPaid=await request('POST','/lottery/member/plan-request',{planId:promoPlan.id,paymentMethod:'vietqr'},promoUser.token);
+  check(repeatPaid.body.paymentRequest.amount===100000,'Second purchase in same campaign uses original price');
+  const expiryBeforeRepeat=(await db.query('SELECT membership_expires_at FROM cms_users WHERE id=$1',[promoUser.id])).rows[0].membership_expires_at;
+  await submit(promoUser,repeatPaid.body.paymentRequest.id);await review(repeatPaid.body.paymentRequest.id);
+  check((await db.query("SELECT abs(EXTRACT(EPOCH FROM membership_expires_at-($2::timestamptz+INTERVAL '7 days')))<1 AS ok FROM cms_users WHERE id=$1",[promoUser.id,expiryBeforeRepeat])).rows[0].ok,'Buying active package extends exact existing expiry');
+
   await db.query("UPDATE membership_plans SET discount_ends_on=(NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date-1 WHERE id=$1",[promoPlan.id]);
   const afterPromo=(await request('GET','/lottery/membership-plans')).body.plans.find(p=>p.id===promoPlan.id);
   check(afterPromo.price===100000 && !afterPromo.discount_active,'Expired promotion restores catalog price');
   const expiredCheckout=await request('POST','/lottery/member/plan-request',{planId:promoPlan.id,paymentMethod:'vietqr'},promoUser.token);
   check(expiredCheckout.body.paymentRequest.amount===100000 && expiredCheckout.body.paymentRequest.id!==discounted.body.paymentRequest.id,'New order after expiry uses original price');
   check((await db.query('SELECT amount FROM payment_requests WHERE id=$1',[discounted.body.paymentRequest.id])).rows[0].amount===80000,'Previously created order retains quoted amount');
+  const newCampaign=await request('PATCH','/admin/plans/'+promoPlan.id,{name:'Promo fixture',price:100000,durationDays:7,features:[],status:'active',discountPercent:10,discountEndsOn:promoEnd},adminToken);
+  check(newCampaign.status===200 && String(newCampaign.body.plan.discount_campaign_id)!==String(promoPlan.discount_campaign_id),'Changing promo terms creates a new campaign');
+  const freshPromo=await request('POST','/lottery/member/plan-request',{planId:promoPlan.id,paymentMethod:'vietqr'},promoUser.token);
+  check(freshPromo.status===200 && freshPromo.body.paymentRequest.amount===90000,'New campaign allows one fresh discount to previously used member');
+  const freshRepeats=await Promise.all(Array.from({length:3},()=>request('POST','/lottery/member/plan-request',{planId:promoPlan.id,paymentMethod:'vietqr'},promoUser.token)));
+  check(freshRepeats.every(r=>r.body.paymentRequest.id===freshPromo.body.paymentRequest.id),'Fresh campaign still reserves only one discounted draft');
+
+  await db.query("UPDATE cms_users SET membership_plan_id=$1,membership_expires_at='2027-01-31 00:30:00+07' WHERE id=$2",[promoPlan.id,promoUser.id]);
+  const calendarOrder=await request('POST','/lottery/member/plan-request',{planId:month.id,paymentMethod:'vietqr'},promoUser.token);
+  await submit(promoUser,calendarOrder.body.paymentRequest.id);await review(calendarOrder.body.paymentRequest.id);
+  check((await db.query('SELECT membership_expires_at FROM cms_users WHERE id=$1',[promoUser.id])).rows[0].membership_expires_at.toISOString()==='2027-02-27T17:30:00.000Z','Manual approval extends calendar month in Vietnam timezone at month end');
   const deviceLogin=cookie=>request('POST','/lottery/member/login',{username:'discount_checkout@example.invalid',password:'PaymentTest123!'},undefined,cookie);
   const d1=await deviceLogin(cookiesByToken.get(promoUser.token));
   check(d1.status===200,'Same device login succeeds');
@@ -448,6 +480,26 @@ try {
   const newLogin=await request('POST','/lottery/member/login',{username:'discount_checkout@example.invalid',password:'ResetMember123!'},undefined,d1.cookie);
   check(newLogin.status===200,'New password logs in after device lock separately cleared');
   check((await request('GET','/lottery/member/account',undefined,newLogin.body.token)).status===200,'New session is valid after reset');
+  await db.query("UPDATE cms_users SET membership_plan_id=$1,membership_expires_at=NOW()+INTERVAL '7 days' WHERE id=$2",[week.id,promoUser.id]);
+  await db.query('DELETE FROM lottery_prizes WHERE draw_date=$1',[today]);
+  await db.query("INSERT INTO lottery_prizes(draw_date,prize_code,numbers) VALUES($1,'db',ARRAY['99'])",[today]);
+  const latestComplete=(await db.query('SELECT ($1::date-1)::text AS date',[today])).rows[0].date;
+  await db.query("UPDATE lottery_prizes SET numbers=$1 WHERE draw_date=$2",[['12','34','56',...Array(24).fill('78')],latestComplete]);
+  for(const mode of ['vip1','vip2']){
+    await db.query(`INSERT INTO vip_strategy_snapshots(target_date,vip_mode,number_size,window_size,from_date,payload) VALUES($1,$2,2,2,'2026-01-01',$3)`,[latestComplete,mode,JSON.stringify({items:[{rule:'Completed fixture',targets:['12','34','56']}],recommendation:{targets:['12','34']}})]);
+    await db.query(`INSERT INTO vip_result_history(target_date,vip_mode,number_size,window_size,payload) VALUES($1,$2,2,2,'{"matchedCount":0,"numbers":[],"byDay":[]}')`,[latestComplete,mode]);
+  }
+  const completedStats=await request('GET','/lottery/member/statistics?period=7d',undefined,newLogin.body.token);
+  check(completedStats.status===200 && completedStats.body.to===latestComplete && completedStats.body.drawDays===7,'Seven-day statistics end at latest complete result, not incomplete today');
+  const expectedStart=(await db.query('SELECT ($1::date-6)::text AS date',[latestComplete])).rows[0].date;
+  check(completedStats.body.from===expectedStart,'Rolling seven-day window includes seven past calendar days');
+  const completedHistory=await request('GET','/lottery/member/vip-history?period=7d&window=2',undefined,newLogin.body.token);
+  check(completedHistory.status===200 && completedHistory.body.bounds.to===latestComplete && completedHistory.body.days.every(d=>d.date<=latestComplete),'Unplayed current and future dates are excluded');
+  const latestItems=completedHistory.body.days[0].items;
+  check(latestItems.length===2 && latestItems.every(i=>i.matchedCount===3),'Both VIP modes show all three actual matches despite stale cached zero');
+  check(latestItems.every(i=>i.byDay.length===1 && i.byDay[0].available && !i.settled),'Unplayed later days are omitted rather than displayed as misses');
+  check((await request('GET','/lottery/member/vip-history?period=7d&to='+today,undefined,newLogin.body.token)).status===403,'Manual date filters cannot include incomplete current date');
+
 
 
 

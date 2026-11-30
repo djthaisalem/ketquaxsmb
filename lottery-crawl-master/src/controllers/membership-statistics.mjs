@@ -80,10 +80,9 @@ export async function memberStatistics(req, res, next) {
     const earliest = bounds.from;
     const prizes = await pool.query('SELECT draw_date::text AS date, prize_code, numbers FROM lottery_prizes WHERE draw_date BETWEEN $1 AND $2', [earliest, bounds.to]);
     const snapshots = await pool.query('SELECT target_date::text AS date, vip_mode, payload FROM vip_strategy_snapshots WHERE number_size=$1 AND window_size=$4 AND target_date BETWEEN $2 AND $3 ORDER BY target_date, vip_mode', [digits, earliest, bounds.to, window]);
-    const freshness=(await pool.query(`SELECT MAX(draw_date)::text AS source_date,
-      GREATEST(MAX(draw_date)+1,(NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)::text AS target_date,
-      (SELECT MAX(target_date)::text FROM vip_strategy_snapshots WHERE number_size=$1 AND window_size=$2) AS latest_snapshot_date
-      FROM lottery_draws`,[digits,window])).rows[0];
+    const freshness=(await pool.query(`SELECT $3::date::text AS source_date,
+      GREATEST($3::date+1,(NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)::text AS target_date,
+      (SELECT MAX(target_date)::text FROM vip_strategy_snapshots WHERE number_size=$1 AND window_size=$2) AS latest_snapshot_date`,[digits,window,chosen.data_through])).rows[0];
     const current=await pool.query('SELECT vip_mode,payload FROM vip_strategy_snapshots WHERE target_date=$1 AND number_size=$2 AND window_size=$3',[freshness.target_date,digits,window]);
     const sourceFresh=Boolean(freshness.source_date && new Date(Date.parse(freshness.source_date+'T00:00:00Z')+86400000).toISOString().slice(0,10)===freshness.target_date);
     const candidates=sourceFresh ? current.rows.flatMap(snapshot=>[
