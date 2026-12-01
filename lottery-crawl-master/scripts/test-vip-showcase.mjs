@@ -1,7 +1,7 @@
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {buildVipShowcase} from '../src/controllers/homepage-vip-showcase.mjs';
+import {buildVipShowcase,vipShowcaseHighlight} from '../src/controllers/homepage-vip-showcase.mjs';
 const pairs=[['11','12'],['21','22'],['31','32'],['41','42'],['51','52'],['61','62']];
 const items=pairs.map((targets,i)=>({rule:'Method '+i,formula:'Ghép GĐB + G4 '+i,targets}));
 const snapshots=[],prizes=[];
@@ -42,3 +42,13 @@ const unlocked=buildVipShowcase({...input,includeUpcoming:true});
 assert.equal(unlocked.upcoming.locked,false);assert.equal(unlocked.upcoming.numbers.length,2);assert.ok(unlocked.upcoming.source);
 element.render(unlocked);assert.ok(element.innerHTML.includes('Đề xuất VIP'));assert.ok(!element.innerHTML.includes('•• · ••'));
 console.log('PASS: authorized member response and unlocked card rendering');
+
+const aligned={date:'2026-11-30',previous:[{date:'2026-11-30',winrate:71.43,wins:5,samples:7,numbers:['60','27']}],upcoming:{date:'2026-12-01',winrate:85.71,wins:6,samples:7,locked:true,pending:false},bestPerformance:{rate:100}};
+assert.equal(vipShowcaseHighlight(aligned).winrate,85.71,'Raw 100 percent frequency cannot override VIP score');
+assert.equal(vipShowcaseHighlight(aligned).kind,'upcoming');
+assert.equal(vipShowcaseHighlight(aligned).numbers,undefined,'Public highlight does not disclose locked pair');
+assert.equal(vipShowcaseHighlight({...aligned,upcoming:{pending:true}}).winrate,71.43,'Pending next forecast uses actual displayed historical card');
+assert.equal(vipShowcaseHighlight({previous:[],upcoming:{pending:true}}),null);
+assert.equal(result.highlight.winrate,unlocked.highlight.winrate,'Public and member highlight rate agree');
+const cardRates=[...result.previous.map(r=>r.winrate),result.upcoming.winrate];assert(cardRates.includes(result.highlight.winrate),'Highlight always corresponds to a displayed VIP card');
+console.log('PASS: common VIP highlight source, pending handling and public privacy');

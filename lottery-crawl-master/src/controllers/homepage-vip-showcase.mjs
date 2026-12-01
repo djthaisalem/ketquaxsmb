@@ -35,11 +35,18 @@ export function buildVipShowcase({plans,snapshots,prizes,latestDate,nextDate,inc
   const historical=rank(latestDate,'past_from',true),unique=new Map();
   for(const row of historical){const key=[...row.numbers].sort().join('-');if(!unique.has(key))unique.set(key,{...row,status:'Đã về'});}
   const upcoming=nextDate===shift(latestDate,1)?rank(nextDate,'next_from',false)[0]:null;
-  return {date:latestDate,previous:[...unique.values()].slice(0,5),upcoming:upcoming?{
+  const result={date:latestDate,previous:[...unique.values()].slice(0,5),upcoming:upcoming?{
     locked:!includeUpcoming,...(includeUpcoming?{numbers:upcoming.numbers,source:upcoming.source}:{}),pending:false,date:nextDate,winrate:upcoming.winrate,wins:upcoming.wins,samples:upcoming.samples,
     planName:upcoming.planName,period:upcoming.period,window:upcoming.window,vipMode:upcoming.vipMode,metric:'D1',prizeScope:'Lô 2 số · tất cả giải',
   }:{locked:true,pending:true,date:nextDate},
     note:'Xếp hạng D1 theo lịch sử snapshot của các gói đang mở bán, tối thiểu 5 kỳ đối chiếu. Cặp trúng khi ít nhất 1 số về, không phải xiên. Đối chiếu snapshot đã lưu không xác nhận thời điểm công bố dự báo; hiệu suất quá khứ không bảo đảm kỳ tới.'};
+  result.highlight=vipShowcaseHighlight(result);
+  return result;
+}
+export function vipShowcaseHighlight(data) {
+  const rows=[...(data.previous||[]).map(row=>({...row,kind:'previous'})),...(!data.upcoming?.pending && data.upcoming?.winrate!=null?[{...data.upcoming,kind:'upcoming'}]:[])];
+  const top=rows.filter(row=>Number.isFinite(Number(row.winrate)) && row.samples>=5).sort((a,b)=>Number(b.winrate)-Number(a.winrate) || (a.kind!==b.kind?(a.kind==='upcoming'?-1:1):b.samples-a.samples))[0];
+  return top?{...top,dataThrough:data.date}:null;
 }
 export async function homepageVipShowcase(req,res,next){
   try{
