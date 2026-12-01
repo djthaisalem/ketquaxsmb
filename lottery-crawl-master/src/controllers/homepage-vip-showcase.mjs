@@ -6,7 +6,7 @@ const candidates=row=>[
   {method:'Ưu tiên',source:row.payload.recommendation?.formula||'Ưu tiên 2 số',numbers:row.payload.recommendation?.targets},
 ].map(item=>({...item,numbers:[...new Set((item.numbers||[]).map(String))].filter(n=>/^\d{2}$/.test(n)).slice(0,2)})).filter(item=>item.numbers.length===2);
 const compare=(a,b)=>b.wins*a.samples-a.wins*b.samples || b.samples-a.samples || (b.hits||0)-(a.hits||0) || a.numbers.join('').localeCompare(b.numbers.join(''));
-export function buildVipShowcase({plans,snapshots,prizes,latestDate,nextDate}) {
+export function buildVipShowcase({plans,snapshots,prizes,latestDate,nextDate,includeUpcoming=false}) {
   const actual=prizes.filter(row=>row.date===latestDate);
   const complete=actual.reduce((n,row)=>n+row.numbers.length,0)===27;
   function rank(target,fromKey,past) {
@@ -36,12 +36,12 @@ export function buildVipShowcase({plans,snapshots,prizes,latestDate,nextDate}) {
   for(const row of historical){const key=[...row.numbers].sort().join('-');if(!unique.has(key))unique.set(key,{...row,status:'Đã về'});}
   const upcoming=nextDate===shift(latestDate,1)?rank(nextDate,'next_from',false)[0]:null;
   return {date:latestDate,previous:[...unique.values()].slice(0,5),upcoming:upcoming?{
-    locked:true,pending:false,date:nextDate,winrate:upcoming.winrate,wins:upcoming.wins,samples:upcoming.samples,
+    locked:!includeUpcoming,...(includeUpcoming?{numbers:upcoming.numbers,source:upcoming.source}:{}),pending:false,date:nextDate,winrate:upcoming.winrate,wins:upcoming.wins,samples:upcoming.samples,
     planName:upcoming.planName,period:upcoming.period,window:upcoming.window,vipMode:upcoming.vipMode,metric:'D1',prizeScope:'Lô 2 số · tất cả giải',
   }:{locked:true,pending:true,date:nextDate},
     note:'Xếp hạng D1 theo lịch sử snapshot của các gói đang mở bán, tối thiểu 5 kỳ đối chiếu. Cặp trúng khi ít nhất 1 số về, không phải xiên. Đối chiếu snapshot đã lưu không xác nhận thời điểm công bố dự báo; hiệu suất quá khứ không bảo đảm kỳ tới.'};
 }
-export async function homepageVipShowcase(_req,res,next){
+export async function homepageVipShowcase(req,res,next){
   try{
     const latest=(await pool.query(`SELECT MAX(draw_date)::text AS date,(NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text AS today FROM
       (SELECT draw_date FROM lottery_prizes WHERE draw_date<=(NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date GROUP BY draw_date HAVING SUM(cardinality(numbers))=27) complete`)).rows[0];
@@ -57,7 +57,10 @@ export async function homepageVipShowcase(_req,res,next){
       pool.query('SELECT target_date::text AS date,vip_mode,window_size,payload FROM vip_strategy_snapshots WHERE number_size=2 AND target_date BETWEEN $1 AND $2',[from,nextDate]),
       pool.query('SELECT draw_date::text AS date,prize_code,numbers FROM lottery_prizes WHERE draw_date BETWEEN $1 AND $2',[from,latest.date]),
     ]);
-    res.set('Cache-Control','no-store');
-    return res.json(buildVipShowcase({plans,snapshots:snapshots.rows,prizes:prizes.rows,latestDate:latest.date,nextDate}));
+    res.set('Cache-Control','private, no-store');
+    res.set('Vary','Authorization, Cookie');
+    const result=buildVipShowcase({plans,snapshots:snapshots.rows,prizes:prizes.rows,latestDate:latest.date,nextDate,includeUpcoming:Boolean(req.vipMember)});
+    if(req.vipMember)result.accessExpiresAt=req.vipMember.membership_active?req.vipMember.membership_expires_at:req.vipMember.trial_ends_at;
+    return res.json(result);
   }catch(error){return next(error);}
 }

@@ -109,7 +109,7 @@
   },
   {
     "path": "lottery-crawl-master/scripts/test-payment-security.mjs",
-    "sha256": "3c51902789c9cb18fba8fd4bdc9d5e9f0d4c0944dab53af02cc953d03fa8fec7",
+    "sha256": "b88f15d2878c180d3b73247358aff4ac4d4924cdcb5e37c14e4f0eaa1530b176",
     "before": "02270e290aa59238a6167dc4f33d60fab836e4c54f85cd55321877da1658553e",
     "allowedBefore": [
       "02270e290aa59238a6167dc4f33d60fab836e4c54f85cd55321877da1658553e",
@@ -119,7 +119,9 @@
       "3fedeb64770cb0987fe13fd18f36fcf7a82ea2927b3c6b8ecde9eece1187a0d8",
       "61335e6e9fe1cd759a69ff5882f59ccf7495b5805521cf8835262b655667167b",
       "e5c0b5cba23c2bc6db9471c85979869f16a78b057874ccd6a10ff602a3ed57c6",
-      "3c51902789c9cb18fba8fd4bdc9d5e9f0d4c0944dab53af02cc953d03fa8fec7"
+      "3c51902789c9cb18fba8fd4bdc9d5e9f0d4c0944dab53af02cc953d03fa8fec7",
+      "5a772f4a15a37c8b1d4d94db3a1fbc95fd78f23e3b29a0d0b4d1e2e2793f0d1f",
+      "b88f15d2878c180d3b73247358aff4ac4d4924cdcb5e37c14e4f0eaa1530b176"
     ]
   },
   {
@@ -156,11 +158,12 @@
   },
   {
     "path": "lottery-crawl-master/scripts/test-vip-showcase.mjs",
-    "sha256": "4286960f008a6213f71cc320ba9a7a70b1586519a2aa3048987638078eeec6c7",
+    "sha256": "693e49af3951354c86d8c7e46d544257968b9be0eb1406ec681138f433157d0a",
     "before": null,
     "allowedBefore": [
       "4286960f008a6213f71cc320ba9a7a70b1586519a2aa3048987638078eeec6c7",
-      "7ce55ee8a454b2a1672d6a577e4150fff7b303eee9e433d3aad86cb35217ab33"
+      "7ce55ee8a454b2a1672d6a577e4150fff7b303eee9e433d3aad86cb35217ab33",
+      "693e49af3951354c86d8c7e46d544257968b9be0eb1406ec681138f433157d0a"
     ]
   },
   {
@@ -235,10 +238,11 @@
   },
   {
     "path": "lottery-crawl-master/src/controllers/homepage-vip-showcase.mjs",
-    "sha256": "65d96dfdef81ee217b29515b3ce5c810429d43189a5234c59f3127cd70dc438a",
+    "sha256": "bf6905414024f4b37b2a86e930851ad922397fdeee921bb5d26c0f43ac4b6112",
     "before": null,
     "allowedBefore": [
-      "65d96dfdef81ee217b29515b3ce5c810429d43189a5234c59f3127cd70dc438a"
+      "65d96dfdef81ee217b29515b3ce5c810429d43189a5234c59f3127cd70dc438a",
+      "bf6905414024f4b37b2a86e930851ad922397fdeee921bb5d26c0f43ac4b6112"
     ]
   },
   {
@@ -366,14 +370,16 @@
   },
   {
     "path": "lottery-crawl-master/src/routes/lottery.router.mjs",
-    "sha256": "a7c6ad22233057bf359ddd25b5d3539957f09a466fd4661a4369b450105f2bdd",
+    "sha256": "9e0bb7381223640e393924d61353c396596ca1282c88749df854d48cc46873ef",
     "before": "30f3d8291caa5f8d839f5def7a6f3a459b3d1aa9534e90e6f34618d0b9816eb8",
     "allowedBefore": [
       "09f2c779ffd2dc37b0a9280f57ee2b14e897687ed7dfa5a0674b9823a9d3c351",
       "1c694265a39e117e8c178e94eb09e90e8fe67b7ddb40751a6ac61b33d6a5416d",
       "30f3d8291caa5f8d839f5def7a6f3a459b3d1aa9534e90e6f34618d0b9816eb8",
       "bd470b9a4f29aaee9e39121f11c4ceef40ff0bb2408e24d8fcd8cc21ff197585",
-      "a7c6ad22233057bf359ddd25b5d3539957f09a466fd4661a4369b450105f2bdd"
+      "a7c6ad22233057bf359ddd25b5d3539957f09a466fd4661a4369b450105f2bdd",
+      "216551a2d94a1883a284314aa71662bb1b0c8ef89a2c0af3a111bb4bc8fe10be",
+      "9e0bb7381223640e393924d61353c396596ca1282c88749df854d48cc46873ef"
     ]
   },
   {
@@ -425,7 +431,7 @@
   },
   {
     "path": "lottery-frontend-master/public/landing-source.html",
-    "sha256": "b2d6a612ad31b4a76c44c04ea9df69302bd51e1a9b2ae3052d32ae3c46ae6bfe",
+    "sha256": "bec1f7b8ffd38605d5e475f8f7e494d141acae4675d28b309f666ce26e75d254",
     "before": "c9cdfc06872e1f50326b9bc4bb91bd8a5c6e949eac18524bef2df2a5016d3174",
     "allowedBefore": [
       "457d959e61b4bdbe54210e46cfe26a915cd65ad2b14806b21c8fea5948496798",
@@ -434,7 +440,9 @@
       "95d15f4bef1ad90cc7f90c0b72b267160109f469332c9727f859afe8eb37fc35",
       "b2d6a612ad31b4a76c44c04ea9df69302bd51e1a9b2ae3052d32ae3c46ae6bfe",
       "bc21489f824a1a76f0605b4851f8785304811210454ec5b9bd00bbf86cd18cca",
-      "c9cdfc06872e1f50326b9bc4bb91bd8a5c6e949eac18524bef2df2a5016d3174"
+      "c9cdfc06872e1f50326b9bc4bb91bd8a5c6e949eac18524bef2df2a5016d3174",
+      "3c99e6c359dd646af537ffae5c289bc636ef0d7f3f7df097f35048b3d0d2c113",
+      "bec1f7b8ffd38605d5e475f8f7e494d141acae4675d28b309f666ce26e75d254"
     ]
   },
   {
@@ -459,19 +467,21 @@
   },
   {
     "path": "lottery-frontend-master/public/prediction-showcase.css",
-    "sha256": "105b97dde879ccb7ac2f88f7a15db5cda85c16c1334b40dfe25fa17b243d0a67",
+    "sha256": "7007079be0eb9e564503244b1856548164ed80df3d04ae4bf18b03881ef48856",
     "before": null,
     "allowedBefore": [
-      "105b97dde879ccb7ac2f88f7a15db5cda85c16c1334b40dfe25fa17b243d0a67"
+      "105b97dde879ccb7ac2f88f7a15db5cda85c16c1334b40dfe25fa17b243d0a67",
+      "7007079be0eb9e564503244b1856548164ed80df3d04ae4bf18b03881ef48856"
     ]
   },
   {
     "path": "lottery-frontend-master/public/prediction-showcase.js",
-    "sha256": "9bd066ec1d22605738c27cd5ca597d06e8ca35f379effadd0d8c1effeda668a3",
+    "sha256": "4eec9bc401b0367f2390dba436566b7b1736286f49d31e06de2faf3fff59e805",
     "before": null,
     "allowedBefore": [
       "49aa60926eae8599b3d75a8987f301ef65369f24b83b051f2b2568669854b5ab",
-      "9bd066ec1d22605738c27cd5ca597d06e8ca35f379effadd0d8c1effeda668a3"
+      "9bd066ec1d22605738c27cd5ca597d06e8ca35f379effadd0d8c1effeda668a3",
+      "4eec9bc401b0367f2390dba436566b7b1736286f49d31e06de2faf3fff59e805"
     ]
   },
   {
@@ -574,12 +584,13 @@
   },
   {
     "path": "lottery-frontend-master/src/StrategyPanel.js",
-    "sha256": "ba77d21fb5dd6f9d67426e0949878d08ab72b6bedc80485bca6e126206e4557a",
+    "sha256": "7d26dfe11daa17d989b34117771e381f3330fe8a8fc37f544d314dae42ede748",
     "before": "7968f99ce89810fe2caea2c4c8c909587d3448768e9c25c06acb89912c2b787b",
     "allowedBefore": [
       "7968f99ce89810fe2caea2c4c8c909587d3448768e9c25c06acb89912c2b787b",
       "b1733b47d8dc147367e28511c1ee8c777205e66662b3b4c8368e07454594dafd",
-      "ba77d21fb5dd6f9d67426e0949878d08ab72b6bedc80485bca6e126206e4557a"
+      "ba77d21fb5dd6f9d67426e0949878d08ab72b6bedc80485bca6e126206e4557a",
+      "7d26dfe11daa17d989b34117771e381f3330fe8a8fc37f544d314dae42ede748"
     ]
   },
   {

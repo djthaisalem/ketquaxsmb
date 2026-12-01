@@ -37,3 +37,8 @@ assert.ok(element.innerHTML.includes('•• · ••'));
 assert.ok(element.innerHTML.includes('&lt;img'));
 assert.ok(!element.innerHTML.includes('<img src=x'));
 console.log('PASS: public cards render winner/locked labels and escape stored descriptions.');
+
+const unlocked=buildVipShowcase({...input,includeUpcoming:true});
+assert.equal(unlocked.upcoming.locked,false);assert.equal(unlocked.upcoming.numbers.length,2);assert.ok(unlocked.upcoming.source);
+element.render(unlocked);assert.ok(element.innerHTML.includes('Đề xuất VIP'));assert.ok(!element.innerHTML.includes('•• · ••'));
+console.log('PASS: authorized member response and unlocked card rendering');

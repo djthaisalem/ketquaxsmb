@@ -275,7 +275,7 @@ try {
   check((await request('POST','/lottery/member/plan-request',{planId:freeCatalog.id,paymentMethod:'vietqr'},trialUser.token)).status===409,'Trial cannot be bought to bypass one-use limit');
   await db.query("UPDATE cms_users SET trial_ends_at=NOW()-INTERVAL '1 second' WHERE id=$1",[trialUser.id]);
   check((await request('GET','/lottery/member/statistics',undefined,trialUser.token)).status===403,'Expired trial statistics locked');
-  for (const path of ['frequency','advanced','numbers','triple-report','strategies','vip-strategies']) {
+  for (const path of ['frequency','advanced','numbers','triple-report','vip-strategies']) {
     check((await request('GET','/lottery/statistics/'+path,undefined,trialUser.token)).status===403,'Expired trial locks detailed '+path);
     check((await request('GET','/lottery/statistics/'+path)).status===401,'Guest cannot bypass detailed '+path);
   }
@@ -511,6 +511,17 @@ try {
 
 
 
+
+  check((await request('GET','/lottery/statistics/strategies',undefined,newLogin.body.token)).status===401,'Members cannot invoke retired manual strategy calculation');
+  check((await request('GET','/lottery/member/homepage-vip-showcase')).status===401,'Private homepage forecast requires authentication');
+  const publicShowcase=await request('GET','/lottery/homepage-vip-showcase');
+  check(publicShowcase.status===200 && !publicShowcase.body.upcoming?.numbers,'Public homepage never exposes future pair');
+  const privateShowcase=await request('GET','/lottery/member/homepage-vip-showcase',undefined,newLogin.body.token);
+  check(privateShowcase.status===200,'Active paid member can request homepage VIP');
+  const activeExpiry=(await db.query('SELECT membership_expires_at FROM cms_users WHERE id=$1',[promoUser.id])).rows[0].membership_expires_at;
+  await db.query("UPDATE cms_users SET membership_expires_at=NOW()-INTERVAL '1 day',trial_ends_at=NULL WHERE id=$1",[promoUser.id]);
+  check((await request('GET','/lottery/member/homepage-vip-showcase',undefined,newLogin.body.token)).status===403,'Expired member cannot fetch homepage private pair');
+  await db.query('UPDATE cms_users SET membership_expires_at=$1 WHERE id=$2',[activeExpiry,promoUser.id]);
 
   let limited;
   for (let i=0;i<21;i++) limited=await request('POST','/lottery/member/register',{});
