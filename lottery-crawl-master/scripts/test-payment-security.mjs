@@ -54,6 +54,7 @@ try {
   await db.query(await readFile(new URL('../sql/018_plan_discounts.sql', import.meta.url), 'utf8'));
   await db.query(await readFile(new URL('../sql/019_member_devices.sql', import.meta.url), 'utf8'));
  await db.query(await readFile(new URL('../sql/020_purchase_renewals.sql',import.meta.url),'utf8'));
+ await db.query(await readFile(new URL('../sql/022_trial_week_access.sql',import.meta.url),'utf8'));
   await db.query(`INSERT INTO api_settings(setting_key,setting_value) VALUES ('payment_gateways',$1)
     ON CONFLICT(setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value`, [JSON.stringify({vietqr:{enabled:true,bankCode:'VCB',accountNumber:'123456789',accountName:'TEST RECEIVER'},momo:{enabled:true}})]);
 
@@ -233,7 +234,7 @@ try {
   const trialState=(await db.query('SELECT trial_started_at,trial_ends_at FROM cms_users WHERE id=$1',[trialUser.id])).rows[0];
   check(trialState.trial_ends_at-trialState.trial_started_at===3*86400000,'Trial lasts exactly 72 hours');
   const activeAccount=(await request('GET','/lottery/member/account',undefined,trialUser.token)).body.member;
-  check(activeAccount.access==='trial' && activeAccount.stats_days===3,'Trial gets three-day statistics');
+  check(activeAccount.access==='trial' && activeAccount.stats_days===7,'Trial gets seven-day entitlements within 72 hours');
   const today=(await db.query("SELECT (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text date")).rows[0].date;
   for(let offset=0;offset<9;offset++) {
     await db.query("INSERT INTO lottery_draws(draw_date,source_url) VALUES ($1::date-$2::integer,'test')",[today,offset]);
@@ -254,8 +255,13 @@ try {
   const highlights=await request('GET','/lottery/homepage-highlights');
   check(highlights.status===200 && highlights.body.latestDate===today && highlights.body.periods[0].drawDays===7,'Public highlights use actual latest draw and seven-day coverage');
   check(highlights.body.repeated.find(row=>row.number==='34').hits===26,'Highlights distinguish occurrences from hit-day rates');
-  const statistics=await request('GET','/lottery/member/statistics?days=365',undefined,trialUser.token);
+  const statistics=await request('GET','/lottery/member/statistics?days=365&period=3d',undefined,trialUser.token);
   check(statistics.status===200 && statistics.body.days===3 && statistics.body.drawDays===3,'Trial cannot request a longer statistics window');
+  check(activeAccount.statistic_periods.map(p=>p.key).join(',')==='3d,7d','Trial includes both 3-day and 7-day periods');
+  const trialWeek=await request('GET','/lottery/member/statistics?period=7d',undefined,trialUser.token);
+  check(trialWeek.status===200 && trialWeek.body.days===7,'Trial may view full seven-day statistics');
+  check((await request('GET','/lottery/member/vip-history?period=7d',undefined,trialUser.token)).status===200,'Trial may view seven-day VIP history');
+  check((await request('GET','/lottery/member/statistics?period=1m',undefined,trialUser.token)).status===403,'Trial cannot view month statistics');
   const lo=statistics.body.numbers.find(n=>n.number==='12');
   check(lo.wins===3 && lo.occurrences===3 && lo.winrate===100 && lo.missRate===0,'Number occurrences and rates calculated from draws');
   check(statistics.body.methods.find(m=>m.method==='Fixture').winrate===100,'VIP method statistics calculated from actual draws');
@@ -275,6 +281,7 @@ try {
   check((await request('POST','/lottery/member/plan-request',{planId:freeCatalog.id,paymentMethod:'vietqr'},trialUser.token)).status===409,'Trial cannot be bought to bypass one-use limit');
   await db.query("UPDATE cms_users SET trial_ends_at=NOW()-INTERVAL '1 second' WHERE id=$1",[trialUser.id]);
   check((await request('GET','/lottery/member/statistics',undefined,trialUser.token)).status===403,'Expired trial statistics locked');
+  check((await request('GET','/lottery/member/statistics?period=7d',undefined,trialUser.token)).status===403,'Trial seven-day access stops when 72-hour trial expires');
   for (const path of ['frequency','advanced','numbers','triple-report','vip-strategies']) {
     check((await request('GET','/lottery/statistics/'+path,undefined,trialUser.token)).status===403,'Expired trial locks detailed '+path);
     check((await request('GET','/lottery/statistics/'+path)).status===401,'Guest cannot bypass detailed '+path);
@@ -343,7 +350,7 @@ try {
     check((await request('GET','/lottery/member/statistics',undefined,token)).status===200,'Tester sees package statistics: '+username);
     check((await request('POST','/admin/users',{username:'unauthorized'},token)).status===401,'Tester cannot use CMS admin API');
     const options=renewed.body.member.statistic_periods;
-    const expectedCounts={test3ngay:1,test1tuan:2,test1thang:3,test3thang:4,test6thang:5,test1nam:6};
+    const expectedCounts={test3ngay:2,test1tuan:2,test1thang:3,test3thang:4,test6thang:5,test1nam:6};
     check(options.length===expectedCounts[username],'Inherited period count: '+username);
     for(const option of options) {
       const stats=await request('GET','/lottery/member/statistics?period='+option.key,undefined,token);

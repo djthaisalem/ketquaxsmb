@@ -116,7 +116,7 @@ function MemberDashboard({ tourOpen, setTourOpen, member, token, setMember, logo
   const [selectedPlan, setSelectedPlan] = useState(null);
   const [numberSize, setNumberSize] = useState('2');
   const [vipWindow, setVipWindow] = useState('2');
-  const [selectedPeriod,setSelectedPeriod]=useState('');
+  const [selectedPeriod,setSelectedPeriod]=useState(member.trial_active ? '3d' : '');
   const availablePeriods=member.statistic_periods || [];
   const period=availablePeriods.some(item=>item.key===selectedPeriod) ? selectedPeriod : availablePeriods.at(-1)?.key || '';
   const [vipHistory, setVipHistory] = useState([]);

@@ -46,6 +46,7 @@ export const memberRecord = async (id, client = pool) => {
     (CASE WHEN p.status='active' AND (p.price>0 OR (t.member_id IS NOT NULL AND p.plan_key<>'trial')) AND u.membership_expires_at>NOW() THEN
       CASE WHEN GREATEST(p.vip_history_months,p.stats_months)>0 THEN (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - make_interval(months=>GREATEST(p.vip_history_months,p.stats_months)) + INTERVAL '1 day'
       ELSE (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - (p.stats_days - 1) END
+      WHEN u.trial_ends_at>NOW() THEN (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 6
       ELSE (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 2 END)::date::text AS history_from,
     (p.status = 'active' AND (p.price > 0 OR (t.member_id IS NOT NULL AND p.plan_key<>'trial')) AND u.membership_expires_at > NOW()) AS membership_active,
     pending.name AS pending_plan_name, pending.price AS pending_plan_price, payment.transaction_code AS pending_transaction_code
@@ -59,7 +60,7 @@ export const memberRecord = async (id, client = pool) => {
   const member = result.rows[0];
   const paid = member.membership_active === true;
   const trial = Boolean(member.trial_ends_at && new Date(member.trial_ends_at) > new Date());
-  return { ...member, statistic_periods: statisticPeriods({stats_days:paid ? member.stats_days : trial ? 3 : 0,stats_months:paid ? member.stats_months : 0}), access: paid ? member.is_test_account ? 'test' : 'paid' : trial ? 'trial' : 'free', trial_available: !member.trial_started_at && !member.trial_ends_at && !paid, stats_days: paid ? member.stats_days : trial ? 3 : 0, stats_months: paid ? member.stats_months : 0, vip_history_months: paid ? member.vip_history_months : 0, id: Number(member.id), membership_plan_id: member.membership_plan_id ? Number(member.membership_plan_id) : null, pending_membership_plan_id: member.pending_membership_plan_id ? Number(member.pending_membership_plan_id) : null, plan_price: member.plan_price ? Number(member.plan_price) : null, pending_plan_price: member.pending_plan_price ? Number(member.pending_plan_price) : null, trial_active: member.trial_ends_at ? new Date(member.trial_ends_at) > new Date() : false };
+  return { ...member, statistic_periods: statisticPeriods({stats_days:paid ? member.stats_days : trial ? 7 : 0,stats_months:paid ? member.stats_months : 0}), access: paid ? member.is_test_account ? 'test' : 'paid' : trial ? 'trial' : 'free', trial_available: !member.trial_started_at && !member.trial_ends_at && !paid, stats_days: paid ? member.stats_days : trial ? 7 : 0, stats_months: paid ? member.stats_months : 0, vip_history_months: paid ? member.vip_history_months : 0, id: Number(member.id), membership_plan_id: member.membership_plan_id ? Number(member.membership_plan_id) : null, pending_membership_plan_id: member.pending_membership_plan_id ? Number(member.pending_membership_plan_id) : null, plan_price: member.plan_price ? Number(member.plan_price) : null, pending_plan_price: member.pending_plan_price ? Number(member.pending_plan_price) : null, trial_active: member.trial_ends_at ? new Date(member.trial_ends_at) > new Date() : false };
 };
 
 export const activePlans = async (req, res, next) => {

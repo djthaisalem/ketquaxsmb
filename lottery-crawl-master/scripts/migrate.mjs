@@ -30,6 +30,7 @@ try {
   await client.query(await readFile(new URL('../sql/019_member_devices.sql', import.meta.url), 'utf8'));
   await client.query(await readFile(new URL('../sql/020_purchase_renewals.sql', import.meta.url), 'utf8'));
   await client.query(await readFile(new URL('../sql/021_google_auth.sql', import.meta.url), 'utf8'));
+  await client.query(await readFile(new URL('../sql/022_trial_week_access.sql', import.meta.url), 'utf8'));
   console.log('Đã tạo schema PostgreSQL.');
 } finally {
   await client.end();

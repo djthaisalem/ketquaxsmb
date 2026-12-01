@@ -38,6 +38,7 @@ try {
   await client.query(readFileSync(new URL('../lottery-crawl-master/sql/019_member_devices.sql',import.meta.url),'utf8'));
   await client.query(readFileSync(new URL('../lottery-crawl-master/sql/020_purchase_renewals.sql',import.meta.url),'utf8'));
   await client.query(readFileSync(new URL('../lottery-crawl-master/sql/021_google_auth.sql',import.meta.url),'utf8'));
-  console.log('Applied schemas 017-021; existing accounts, prices and entitlements retained.');
+  await client.query(readFileSync(new URL('../lottery-crawl-master/sql/022_trial_week_access.sql',import.meta.url),'utf8'));
+  console.log('Applied schemas 017-022; existing accounts, prices and entitlements retained.');
  } else throw Error('Unknown schema action');
 } catch(error) {await client.query('ROLLBACK').catch(()=>{}); console.error('Database preparation failed:',error.code || 'deployment-error');process.exitCode=1;} finally {await client.end();}
