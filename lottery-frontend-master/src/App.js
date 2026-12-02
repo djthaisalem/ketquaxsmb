@@ -209,7 +209,7 @@ export default function App() {
 
         <section className="metric-grid" aria-label="Tổng quan dữ liệu">
           <article><p>Kỳ quay đã lưu</p><strong>{overview?.data?.count?.toLocaleString('vi-VN') || '—'}</strong><span>Từ {formatDate(overview?.data?.first_date)}</span></article>
-          <article><p>Kỳ mới nhất</p><strong>{formatDate(overview?.data?.last_date)}</strong><span>Đã đồng bộ từ nguồn Minh Ngọc</span></article>
+          <article><p>Kỳ mới nhất</p><strong>{formatDate(overview?.data?.last_date)}</strong><span>Đã cập nhật</span></article>
           <article><p>Ngày cần kiểm tra</p><strong>{gaps.length}</strong><span>Trong khoảng dữ liệu đã chọn</span></article>
         </section>
 
@@ -247,7 +247,7 @@ export default function App() {
           </article>
           <article className="panel quality-panel">
             <p className="eyebrow">Chất lượng dữ liệu</p><h2>{gaps.length ? 'Có ngày chưa có dữ liệu' : 'Dữ liệu đang liền mạch'}</h2>
-            <p>{gaps.length ? `Có ${gaps.length} ngày cần crawl lại. Các ngày gần nhất được liệt kê bên dưới.` : 'Không phát hiện ngày trống trong phạm vi dữ liệu hiện có.'}</p>
+            <p>{gaps.length ? `Có ${gaps.length} ngày chưa đủ kết quả. Các ngày gần nhất được liệt kê bên dưới.` : 'Không phát hiện ngày trống trong phạm vi dữ liệu hiện có.'}</p>
             {gaps.length > 0 && <div className="gap-tags">{gaps.slice(0, 6).map((gap) => <span key={gap.date}>{formatDate(gap.date)}</span>)}</div>}
             <button className="outline-button" onClick={loadDashboard}>Làm mới dữ liệu</button>
           </article>
@@ -257,7 +257,7 @@ export default function App() {
           <StrategyAccess statisticsOnly={activeView !== 'strategy'}><>
           {activeView === 'analysis' && <StatsPanel analysis={analysis} request={request} />}
           {activeView === 'strategy' && <StrategyPanel date={date} onDateChange={setDate} request={request} onError={setMessage} />}
-          <div className="analysis-intro"><p className="eyebrow">Bộ công thức nâng cao</p><h2>Phân tích theo khoảng ngày</h2><p>Chọn khoảng dữ liệu và nhóm giải. Kết quả được tính lại từ toàn bộ kỳ quay trong PostgreSQL.</p></div>
+          <div className="analysis-intro"><p className="eyebrow">Bộ công thức nâng cao</p><h2>Phân tích theo khoảng ngày</h2><p>Chọn khoảng ngày và nhóm giải muốn xem.</p></div>
           <form className="analysis-filter" onSubmit={loadAnalysis}>
             <label>Từ ngày<DateInput value={analysisFrom} onChange={setAnalysisFrom} /></label>
             <label>Đến ngày<DateInput value={analysisTo} onChange={setAnalysisTo} /></label>
