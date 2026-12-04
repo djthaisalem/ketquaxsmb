@@ -12,3 +12,7 @@ export function registrationMessage({id,username,email,phone,fullName,method='Em
 export function paymentMessage({id,memberId,username,email,phone,planName,amount,code,method,confirmed=false},now=new Date()) {
   return [`${confirmed?'✅ Thanh toán thành công':'💳 Yêu cầu thanh toán mới'} #${text(id)}`,'',...identityLines({username,email,phone}),memberId && `🆔 Mã thành viên: #${text(memberId)}`,`📦 Gói: ${text(planName)}`,`💰 Số tiền: ${Number(amount).toLocaleString('vi-VN')}đ`,`🧾 Mã giao dịch: ${text(code)}`,`🏦 Thanh toán: ${text(method)}`,'',confirmed?'✅ Đã xác nhận và kích hoạt / gia hạn VIP.':'⏳ Chờ admin đối soát — chưa xác nhận tiền vào.',`🕒 ${time(now)} · Giờ Việt Nam`,'🌐 ketquaxsmb.online'].filter(line=>line!==undefined && line!==null && line!==false).join('\n');
 }
+
+export function accountLockedMessage({id,username,email,phone,reason,ip,admin},now=new Date()) {
+  return [`🔒 Tài khoản bị khóa #${text(id)}`,'',...identityLines({username,email,phone}),`⚠️ Lý do: ${text(reason)}`,ip && `🌐 IP: ${text(ip)}`,admin && `🛡️ Quản trị viên: ${text(admin)}`,'',`🕒 ${time(now)} · Giờ Việt Nam`,'🔧 Mở CMS → Thành viên để kiểm tra và mở khóa.'].filter(line=>line!==undefined && line!==null && line!==false).join('\n');
+}

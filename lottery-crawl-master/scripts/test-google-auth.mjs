@@ -19,7 +19,7 @@ const invoke=async(handler,request)=>{const out={status:200,cookies:{}};const re
 await admin.connect();
 try{
  await admin.query('CREATE SCHEMA '+schema);pool=new pg.Pool({connectionString:process.env.DATABASE_URL,options:'-c search_path='+schema+',public'});
- await pool.query(`CREATE TABLE cms_users(id BIGSERIAL PRIMARY KEY,username TEXT UNIQUE,email TEXT UNIQUE,role TEXT DEFAULT 'member',status TEXT DEFAULT 'active',password_hash TEXT,device_locked_at TIMESTAMPTZ,device_lock_ip TEXT,updated_at TIMESTAMPTZ DEFAULT NOW(),membership_plan_id BIGINT,membership_expires_at TIMESTAMPTZ,trial_started_at TIMESTAMPTZ);
+ await pool.query(`CREATE TABLE cms_users(id BIGSERIAL PRIMARY KEY,username TEXT UNIQUE,email TEXT UNIQUE,phone TEXT,role TEXT DEFAULT 'member',status TEXT DEFAULT 'active',password_hash TEXT,device_locked_at TIMESTAMPTZ,device_lock_ip TEXT,updated_at TIMESTAMPTZ DEFAULT NOW(),membership_plan_id BIGINT,membership_expires_at TIMESTAMPTZ,trial_started_at TIMESTAMPTZ);
  CREATE TABLE member_devices(member_id BIGINT,device_hash TEXT,first_ip TEXT,last_ip TEXT,user_agent TEXT,last_seen TIMESTAMPTZ DEFAULT NOW(),PRIMARY KEY(member_id,device_hash));
  CREATE TABLE member_sessions(member_id BIGINT PRIMARY KEY,token_hash TEXT,device_hash TEXT,expires_at TIMESTAMPTZ);`);
  await pool.query(await readFile(new URL('../sql/021_google_auth.sql',import.meta.url),'utf8'));

@@ -1,3 +1,4 @@
+import { accountLockedMessage } from '../telegram-messages.mjs';
 import { discountInput, planPricing } from '../plan-pricing.mjs';
 import { getResearchJob, startSalemJob } from '../research-jobs.mjs';
 import crypto from 'node:crypto';
@@ -5,7 +6,7 @@ import pool from '../db.mjs';
 import { isPositiveId, paymentError } from '../payment-validation.mjs';
 import { invalidateMemberSessions, hashPassword, validPassword } from './membership.controller.mjs';
 import { allowLoginAttempt, clearLoginFailures, recordLoginFailure } from '../auth-security.mjs';
-import { saveTelegramSettings, telegramSettings } from '../telegram.mjs';
+import { saveTelegramSettings, telegramSettings, notifyTelegram } from '../telegram.mjs';
 import { getInternalBacktest, refreshInternalBacktest } from '../internal-backtest.mjs';
 import { refreshHomepageForecasts, refreshHomepageStatistics, vip2ResearchStrategy } from './dashboard.controller.mjs';
 import { calculateHot14Backtest } from '../hot14-backtest.mjs';
@@ -315,15 +316,20 @@ export const updateUser = async (req, res, next) => {
       const allowed = await pool.query("SELECT 1 FROM membership_plans WHERE id=$1 AND status='active' AND purchase_state='available' AND price>0", [membershipPlanId]);
       if (!allowed.rowCount) return res.status(400).json({ error: 'Gói chưa mở bán hoặc không phải gói trả phí.' });
     }
-    const result = await pool.query(`UPDATE cms_users SET role = $1, status = $2,
+    const result = await pool.query(`WITH previous AS (SELECT id,status FROM cms_users WHERE id=$4 FOR UPDATE)
+      UPDATE cms_users SET role = $1, status = $2,
       membership_expires_at = CASE WHEN $3::bigint IS NULL THEN NULL
         WHEN membership_plan_id IS DISTINCT FROM $3::bigint THEN
           (SELECT NOW() + CASE WHEN duration_months IS NOT NULL THEN make_interval(months => duration_months) ELSE duration_days * INTERVAL '1 day' END FROM membership_plans WHERE id = $3)
         ELSE membership_expires_at END,
-      membership_plan_id = $3, updated_at = NOW() WHERE id = $4 RETURNING *`, [role, status, membershipPlanId, req.params.id]);
+      membership_plan_id = $3, updated_at = NOW() FROM previous WHERE cms_users.id=previous.id RETURNING cms_users.*,previous.status AS previous_status`, [role, status, membershipPlanId, req.params.id]);
     if (!result.rowCount) return res.status(404).json({ error: 'Không tìm thấy user.' });
-    if (status === 'inactive') await invalidateMemberSessions(req.params.id);
-    return res.json({ user: safeUser(result.rows[0]) });
+    const { previous_status, ...user } = result.rows[0];
+    if (status === 'inactive') {
+      if (previous_status !== 'inactive') void notifyTelegram(accountLockedMessage({id:user.id,username:user.username,email:user.email,phone:user.phone,reason:'Quản trị viên khóa tài khoản trong CMS',ip:req.ip,admin:req.admin?.username}));
+      await invalidateMemberSessions(req.params.id);
+    }
+    return res.json({ user: safeUser(user) });
   } catch (error) { return next(error); }
 };
 

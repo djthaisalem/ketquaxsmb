@@ -91,7 +91,7 @@ export function createGoogleHandlers({pool,memberRecord,notify=()=>{},env=proces
         const user=await request('/user',{headers:{Authorization:'Bearer '+session.access_token}});
         const identity=googleIdentity(user);
         const result=await resolveGoogleMember(pool,identity,config().url,attempt,req);
-        const token=await issueMemberSession(pool,req,res,result.memberId);
+        const token=await issueMemberSession(pool,req,res,result.memberId,undefined,notify);
         res.cookie(loginCookie,token,{...options(req),maxAge:120000});
         if(result.created) void Promise.resolve(notify(registrationMessage({id:result.memberId,username:identity.email,email:identity.email,fullName:user.user_metadata?.full_name,method:'Google'}))).catch(()=>{});
         return res.redirect(303,destination+'?google=success');

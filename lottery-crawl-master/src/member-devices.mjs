@@ -1,3 +1,5 @@
+import { notifyTelegram } from './telegram.mjs';
+import { accountLockedMessage } from './telegram-messages.mjs';
 import crypto from 'node:crypto';
 export const DEVICE_LIMIT_MESSAGE = 'Tài khoản đã bị khóa do vượt quá 3 thiết bị. Liên hệ admin Telegram @ketquaXSMBadmin để mở khóa.';
 export const tokenHash = value => crypto.createHash('sha256').update(value).digest('hex');
@@ -7,7 +9,7 @@ export function deviceHash(req) {
   return /^[a-f0-9]{64}$/.test(value || '') ? tokenHash(value) : null;
 }
 const locked = () => Object.assign(new Error(DEVICE_LIMIT_MESSAGE), {status:403,code:'DEVICE_LIMIT'});
-export async function issueMemberSession(pool, req, res, memberId, expectedPasswordHash) {
+export async function issueMemberSession(pool, req, res, memberId, expectedPasswordHash, notify = notifyTelegram) {
   let device = deviceHash(req);
   if (!device) {
     const cookie = crypto.randomBytes(32).toString('hex');
@@ -17,7 +19,7 @@ export async function issueMemberSession(pool, req, res, memberId, expectedPassw
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const user=(await client.query('SELECT id,status,password_hash,device_locked_at FROM cms_users WHERE id=$1 FOR UPDATE',[memberId])).rows[0];
+    const user=(await client.query('SELECT id,status,password_hash,device_locked_at,username,email,phone FROM cms_users WHERE id=$1 FOR UPDATE',[memberId])).rows[0];
     if (!user || user.status!=='active' || (expectedPasswordHash!==undefined && user.password_hash!==expectedPasswordHash)) throw Object.assign(new Error('Thông tin đăng nhập đã thay đổi. Vui lòng đăng nhập lại.'),{status:401});
     if (user.device_locked_at) throw locked();
     const known=await client.query('SELECT 1 FROM member_devices WHERE member_id=$1 AND device_hash=$2',[memberId,device]);
@@ -26,6 +28,7 @@ export async function issueMemberSession(pool, req, res, memberId, expectedPassw
       if (count>=3) {
         await client.query('UPDATE cms_users SET device_locked_at=NOW(),device_lock_ip=$2,updated_at=NOW() WHERE id=$1',[memberId,String(req.ip || '').slice(0,80)]);
         await client.query('COMMIT');
+        void Promise.resolve().then(() => notify(accountLockedMessage({id:memberId,username:user.username,email:user.email,phone:user.phone,reason:'Vượt giới hạn 3 thiết bị; đăng nhập từ thiết bị thứ 4',ip:req.ip}))).catch(() => {});
         throw locked();
       }
     }

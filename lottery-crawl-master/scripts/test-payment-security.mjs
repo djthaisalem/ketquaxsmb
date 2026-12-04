@@ -459,6 +459,11 @@ try {
   check(d4.status===403 && d4.body.code==='DEVICE_LIMIT' && d4.body.error.includes('@ketquaXSMBadmin'),'Fourth browser locks account and identifies support');
   check((await request('GET','/lottery/member/account',undefined,d3.body.token)).body.code==='DEVICE_LIMIT','Existing device is blocked when account locked');
   check((await deviceLogin(d1.cookie)).body.code==='DEVICE_LIMIT','Known device cannot bypass account lock');
+  await new Promise(resolve=>setTimeout(resolve,80));
+  const lockMessages=()=>output.split(/\r?\n/).filter(line=>line.startsWith('TGTEST ')).map(line=>JSON.parse(line.slice(7))).filter(item=>item.text.startsWith('🔒 Tài khoản bị khóa #'+promoUser.id+'\n'));
+  check(lockMessages().length===1,'Fourth device emits one Telegram lock alert despite subsequent login attempts');
+  check(lockMessages()[0].text.includes('📧 Email: discount_checkout@example.invalid') && lockMessages()[0].text.includes('thiết bị thứ 4'),'Device lock alert identifies member and reason');
+
   check((await request('POST','/admin/users/'+promoUser.id+'/unlock-devices',{},d3.body.token)).status===401,'Member cannot unlock devices');
   const beforeUnlock=(await db.query('SELECT membership_plan_id,membership_expires_at,status FROM cms_users WHERE id=$1',[promoUser.id])).rows[0];
   check((await request('POST','/admin/users/'+promoUser.id+'/unlock-devices',{},adminToken)).status===200,'CMS admin can unlock devices');
@@ -529,6 +534,20 @@ try {
   await db.query("UPDATE cms_users SET membership_expires_at=NOW()-INTERVAL '1 day',trial_ends_at=NULL WHERE id=$1",[promoUser.id]);
   check((await request('GET','/lottery/member/homepage-vip-showcase',undefined,newLogin.body.token)).status===403,'Expired member cannot fetch homepage private pair');
   await db.query('UPDATE cms_users SET membership_expires_at=$1 WHERE id=$2',[activeExpiry,promoUser.id]);
+
+  const alertsBefore=lockMessages().length;
+  const retainedPlan=(await db.query('SELECT membership_plan_id,membership_expires_at FROM cms_users WHERE id=$1',[promoUser.id])).rows[0];
+  const lockBody={role:'member',status:'inactive',membershipPlanId:Number(retainedPlan.membership_plan_id)};
+  const cmsLocks=await Promise.all([request('PATCH','/admin/users/'+promoUser.id,lockBody,adminToken),request('PATCH','/admin/users/'+promoUser.id,lockBody,adminToken)]);
+  check(cmsLocks.every(r=>r.status===200),'Concurrent repeated CMS lock requests succeed');
+  check(cmsLocks.every(r=>!('previous_status' in r.body.user)),'Internal prior status is not exposed in CMS response');
+  await new Promise(resolve=>setTimeout(resolve,80));
+  check(lockMessages().length===alertsBefore+1,'CMS sends exactly one alert for active-to-inactive transition');
+  check(lockMessages().at(-1).text.includes('Quản trị viên khóa tài khoản') && lockMessages().at(-1).text.includes('🛡️ Quản trị viên:'),'Manual lock alert includes administrator and reason');
+  assert.deepEqual((await db.query('SELECT membership_plan_id,membership_expires_at FROM cms_users WHERE id=$1',[promoUser.id])).rows[0],retainedPlan);checks++;
+  check((await request('PATCH','/admin/users/'+promoUser.id,{...lockBody,status:'active'},adminToken)).status===200,'Admin can reactivate user after manual lock');
+  await new Promise(resolve=>setTimeout(resolve,80));
+  check(lockMessages().length===alertsBefore+1,'Reactivation does not send an extra lock alert');
 
   let limited;
   for (let i=0;i<21;i++) limited=await request('POST','/lottery/member/register',{});

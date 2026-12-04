@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { registrationMessage, paymentMessage } from '../src/telegram-messages.mjs';
+import { registrationMessage, paymentMessage, accountLockedMessage } from '../src/telegram-messages.mjs';
 const now=new Date('2026-11-30T09:30:00Z');
 const google=registrationMessage({id:12,username:'user@example.com',email:'user@example.com',method:'Google',fullName:'Tên thử\nGiả mạo dòng mới'},now);
 assert(google.startsWith('🎉 Thành viên đăng ký mới #12'));
@@ -15,3 +15,9 @@ assert(pending.startsWith('💳 Yêu cầu thanh toán mới #24') && pending.in
 assert(confirmed.startsWith('✅ Thanh toán thành công #24') && confirmed.includes('gia hạn VIP'));
 for(const message of [pending,confirmed]) for(const value of ['📧 Email: user@example.com','🆔 Mã thành viên: #12','📦 Gói: Gói 1 tháng','349.000đ','XSMB12345678','🌐 ketquaxsmb.online']) assert(message.includes(value));
 console.log('PASS: Telegram identity, icons, payment statuses, Vietnam time and newline sanitization');
+
+const locked=accountLockedMessage({id:12,username:'user@example.com',email:'user@example.com',reason:'Vượt 3 thiết bị',ip:'127.0.0.1',admin:'admin\nInjected'},now);
+assert(locked.startsWith('🔒 Tài khoản bị khóa #12'));
+for(const field of ['📧 Email: user@example.com','⚠️ Lý do: Vượt 3 thiết bị','🌐 IP: 127.0.0.1','🛡️ Quản trị viên: admin Injected','16:30'])assert(locked.includes(field));
+assert(!locked.includes('undefined'));
+console.log('PASS: lock notification identity, reason, IP, admin and sanitized content');

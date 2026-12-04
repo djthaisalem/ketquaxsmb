@@ -1,0 +1,13 @@
+.christmas-theme{position:fixed;inset:0;z-index:20;pointer-events:none}
+.christmas-snow{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.christmas-flake{position:absolute;top:-24px;left:var(--x);font-size:var(--size);line-height:1;color:#effaff;opacity:var(--opacity);text-shadow:0 0 5px #b5e7ff;pointer-events:none;user-select:none;animation:xsmb-snowfall var(--duration) var(--delay) linear infinite}
+@keyframes xsmb-snowfall{from{transform:translate3d(0,-25px,0)}to{transform:translate3d(var(--drift),calc(100vh + 50px),0)}}
+.christmas-theme[data-snow="off"] .christmas-snow{display:none}
+.christmas-theme[data-paused="true"] .christmas-flake{animation-play-state:paused}
+.christmas-ornament{position:absolute;top:92px;font-size:24px;opacity:.7;filter:drop-shadow(0 2px 5px #020617);pointer-events:none;user-select:none}
+.christmas-ornament-left{left:9px}.christmas-ornament-right{right:9px}
+.christmas-logo-badge{display:inline-flex;align-items:center;flex-shrink:0;font-size:17px;line-height:1;letter-spacing:3px;margin-left:5px;pointer-events:none}
+.christmas-theme .christmas-snow-toggle{position:absolute;left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));display:grid;place-items:center;width:34px;height:34px;min-height:34px;padding:0;border:1px solid #7dd3fc66;border-radius:50%;background:#102238e8;color:#dff6ff;font:20px/1 sans-serif;box-shadow:0 3px 12px #02061744;pointer-events:auto;cursor:pointer}
+.christmas-snow-toggle:hover{border-color:#a5f3fc;background:#16415d}.christmas-snow-toggle:focus-visible{outline:2px solid #a5f3fc;outline-offset:3px}.christmas-snow-toggle[aria-pressed="false"]{opacity:.6}.christmas-snow-toggle:disabled{cursor:default;opacity:.4}
+@media(max-width:640px){.christmas-ornament{display:none}.christmas-logo-badge{font-size:14px;letter-spacing:0;margin-left:2px}.christmas-theme .christmas-snow-toggle{width:32px;height:32px;min-height:32px}}
+@media(prefers-reduced-motion:reduce){.christmas-snow{display:none}.christmas-flake{animation:none}}
