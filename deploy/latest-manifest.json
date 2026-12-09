@@ -429,18 +429,19 @@
   },
   {
     "path": "lottery-frontend-master/index.html",
-    "sha256": "98d0d77ed263e76d5b690ba3f39b668b6921fb47a684a085c4aadb501f9e8879",
+    "sha256": "83fc2adac1872622525939e17a2cd43eb5dacfe247dbab780dab23482726d881",
     "before": "c9d7fec5a5e52ba789863a53c4696e81d400f7f7c7f970ce2eeae2e2fa444b37",
     "allowedBefore": [
       "58c41660cfcadc6b1ce3c681c13b13c67db3865419162a657c6d8efffd86ff18",
       "c9d7fec5a5e52ba789863a53c4696e81d400f7f7c7f970ce2eeae2e2fa444b37",
       "df2e96a5d4769f0c3556578352983fc1b9ef3e576c365b5816368e2c1d4805ba",
-      "98d0d77ed263e76d5b690ba3f39b668b6921fb47a684a085c4aadb501f9e8879"
+      "98d0d77ed263e76d5b690ba3f39b668b6921fb47a684a085c4aadb501f9e8879",
+      "83fc2adac1872622525939e17a2cd43eb5dacfe247dbab780dab23482726d881"
     ]
   },
   {
     "path": "lottery-frontend-master/public/landing-source.html",
-    "sha256": "dacda58853d276580779e63aee57b069590c22f3bbbf865cad220e1373aa1ef3",
+    "sha256": "240401e4afacca6d9d3f76f36b6c7021b1a62a34b4d70a1675b90c77459887e2",
     "before": "c9cdfc06872e1f50326b9bc4bb91bd8a5c6e949eac18524bef2df2a5016d3174",
     "allowedBefore": [
       "457d959e61b4bdbe54210e46cfe26a915cd65ad2b14806b21c8fea5948496798",
@@ -457,7 +458,8 @@
       "eecf49398bbc0a164427d6b602dc50e9e21095f23d0ecfee8b27ea6d8462198e",
       "5e9faf6245da5824bddfb20bebe9cd89e62d28da8527f38eec35534116cbff4a",
       "58a40f85bab92b176c7803d0ea4bab2c1e12b706aa097039529ebdb2f5686ea0",
-      "dacda58853d276580779e63aee57b069590c22f3bbbf865cad220e1373aa1ef3"
+      "dacda58853d276580779e63aee57b069590c22f3bbbf865cad220e1373aa1ef3",
+      "240401e4afacca6d9d3f76f36b6c7021b1a62a34b4d70a1675b90c77459887e2"
     ]
   },
   {
@@ -519,7 +521,7 @@
   },
   {
     "path": "lottery-frontend-master/src/App.js",
-    "sha256": "f758c47b463caa0765ff9d1bc5b9b9eaaff5212cdc3837499be468a93d4a4603",
+    "sha256": "b4b56c6981d9704b3586ff3523d0da16ee8dcbc2daaed9ad4dd082ccdf7e5e28",
     "before": "8fab00946728f43d20b9d1097c75324f5b99c5b67f26333fc0543960cda84865",
     "allowedBefore": [
       "1d8c9b0462343b0072281207a4ce44d31249f724ed68dd3ffb8a3cf09c364771",
@@ -529,7 +531,8 @@
       "fe71323931b8f028c84b542cb0d767fe024c7ce8b6849125d4940bcad150392b",
       "1006eff19fc8f60095f649420b2ae61100e58b87f937501407c160d90492f90f",
       "f0e12d1ba9755ef0efb6c963f7e6715d7c92a69a898d4af6c06356fdf0c2d2e1",
-      "f758c47b463caa0765ff9d1bc5b9b9eaaff5212cdc3837499be468a93d4a4603"
+      "f758c47b463caa0765ff9d1bc5b9b9eaaff5212cdc3837499be468a93d4a4603",
+      "b4b56c6981d9704b3586ff3523d0da16ee8dcbc2daaed9ad4dd082ccdf7e5e28"
     ]
   },
   {
@@ -791,6 +794,86 @@
     "before": null,
     "allowedBefore": [
       "6a3ce83de6901c34b18c591d65451034dbea42b37eb1b79a5e61336544bbac9f"
+    ]
+  },
+  {
+    "path": "lottery-frontend-master/public/dieu-khoan-su-dung.html",
+    "sha256": "b7d56cd8d5c23a718ba2c2754855f8fe1abd47170edd748d63c8b39388dcd605",
+    "before": null,
+    "allowedBefore": [
+      "b7d56cd8d5c23a718ba2c2754855f8fe1abd47170edd748d63c8b39388dcd605"
+    ]
+  },
+  {
+    "path": "lottery-frontend-master/public/huong-dan-tra-cuu-xsmb.html",
+    "sha256": "091be33fa93fc722cae4247e81ef04f945272d3f4818ca95d11c5ff0cdc2b403",
+    "before": null,
+    "allowedBefore": [
+      "091be33fa93fc722cae4247e81ef04f945272d3f4818ca95d11c5ff0cdc2b403"
+    ]
+  },
+  {
+    "path": "lottery-frontend-master/public/footer-links.css",
+    "sha256": "de3a74b1122da0541628fa6540098235a80f39c82d1ea45c09e235e72619e381",
+    "before": null,
+    "allowedBefore": [
+      "de3a74b1122da0541628fa6540098235a80f39c82d1ea45c09e235e72619e381"
+    ]
+  },
+  {
+    "path": "lottery-frontend-master/public/thong-ke-gan-xsmb.html",
+    "sha256": "59f173e682a43db61d32638118a6bcc352185402b123dae3460d52a16f7c5729",
+    "before": null,
+    "allowedBefore": [
+      "59f173e682a43db61d32638118a6bcc352185402b123dae3460d52a16f7c5729"
+    ]
+  },
+  {
+    "path": "lottery-frontend-master/public/thong-ke-dau-duoi-xsmb.html",
+    "sha256": "04e3edc5007c6ab8b68fc0ad34a9c327f667bc053fabaf93169332e166540887",
+    "before": null,
+    "allowedBefore": [
+      "04e3edc5007c6ab8b68fc0ad34a9c327f667bc053fabaf93169332e166540887"
+    ]
+  },
+  {
+    "path": "lottery-frontend-master/public/lo-xien-xsmb.html",
+    "sha256": "991fecdc2ce41ac2f1de8084c85b79f780f2e1fa05b4446b88eadcc330b4c29c",
+    "before": null,
+    "allowedBefore": [
+      "991fecdc2ce41ac2f1de8084c85b79f780f2e1fa05b4446b88eadcc330b4c29c"
+    ]
+  },
+  {
+    "path": "lottery-frontend-master/public/thong-ke-xsmb-theo-thang.html",
+    "sha256": "f8b37ae7f75e7b099bc6d88c766448b41a9288d26c9889be61fa687b542f63c9",
+    "before": null,
+    "allowedBefore": [
+      "f8b37ae7f75e7b099bc6d88c766448b41a9288d26c9889be61fa687b542f63c9"
+    ]
+  },
+  {
+    "path": "lottery-frontend-master/public/thong-ke-xsmb-theo-tuan.html",
+    "sha256": "5943726202c132a96367cf65839e70881080e694086bc8181de0037f229edd6e",
+    "before": null,
+    "allowedBefore": [
+      "5943726202c132a96367cf65839e70881080e694086bc8181de0037f229edd6e"
+    ]
+  },
+  {
+    "path": "lottery-frontend-master/public/chinh-sach-bao-mat.html",
+    "sha256": "019ebcc4259e6c029caf765da0fdbbc16471611eec2789e9388272316e5ff46b",
+    "before": null,
+    "allowedBefore": [
+      "019ebcc4259e6c029caf765da0fdbbc16471611eec2789e9388272316e5ff46b"
+    ]
+  },
+  {
+    "path": "lottery-frontend-master/public/tan-suat-lo-to-xsmb.html",
+    "sha256": "2113d675d24b9b4732ce51afaaf5cb428aa025ce55d9e2f3f500d45ad582ebce",
+    "before": null,
+    "allowedBefore": [
+      "2113d675d24b9b4732ce51afaaf5cb428aa025ce55d9e2f3f500d45ad582ebce"
     ]
   }
 ]

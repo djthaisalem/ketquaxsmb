@@ -278,6 +278,7 @@ export default function App() {
           </></StrategyAccess>
         </section>}
       </main>
+      <footer className="app-partner-footer"><div className="footer-partner-links"><a href="https://hitclub26.net" target="_blank" rel="noopener noreferrer">hitclub</a><a href="https://hitclub26.org" target="_blank" rel="noopener noreferrer">hitclub</a><a href="https://appsunwin.online" target="_blank" rel="noopener noreferrer">sunwin</a></div></footer>
     </div>
   );
 }
