@@ -1,3 +1,4 @@
+import { paymentAccounts, choosePaymentAccount } from '../payment-accounts.mjs';
 import { registrationMessage, paymentMessage } from '../telegram-messages.mjs';
 import { buildVipResultPayload } from '../vip-result-history.mjs';
 import { issueMemberSession, deviceHash, tokenHash, DEVICE_LIMIT_MESSAGE } from '../member-devices.mjs';
@@ -208,12 +209,14 @@ export const requestPlan = async (req, res, next) => {
     if (settings?.enabled !== true) throw paymentError(400, 'Phương thức thanh toán chưa được bật.');
     const payment = plan.rows[0];
     if (payment.purchase_state !== 'available' || Number(payment.price) <= 0) throw paymentError(409, 'Gói này chưa mở mua. Gói thử nghiệm được kích hoạt bằng nút Dùng thử.');
-    const instructions = paymentMethod === 'vietqr' ? {
-      bankCode: settings.bankCode || '', accountNumber: settings.accountNumber || '',
-      accountName: settings.accountName || '',
-    } : null;
-    if (instructions && (!/^[A-Za-z0-9]{2,20}$/.test(instructions.bankCode) || !/^\d{4,40}$/.test(instructions.accountNumber) || !instructions.accountName.trim())) {
-      throw paymentError(400, 'Thông tin tài khoản nhận tiền chưa đầy đủ.');
+    let instructions = null;
+    if (paymentMethod === 'vietqr') {
+      const accounts = paymentAccounts(settings);
+      const previous = (await client.query(`SELECT payment_instructions FROM payment_requests
+        WHERE member_id=$1 AND plan_id=$2 AND payment_method='vietqr' AND status='draft'
+          AND plan_duration_days=$3 AND plan_duration_months IS NOT DISTINCT FROM $4::integer
+        ORDER BY id DESC LIMIT 1`,[req.memberId,payment.id,payment.duration_days,payment.duration_months])).rows[0];
+      instructions = choosePaymentAccount(accounts,previous?.payment_instructions);
     }
     const quote=await memberCheckoutPrice(client,payment,req.memberId,{method:paymentMethod,instructions});
     payment.price=quote.payable_price;
@@ -255,7 +258,7 @@ export const submitPaymentRequest = async (req, res, next) => {
     await client.query('BEGIN');
     const owner = await client.query("SELECT id FROM cms_users WHERE id = $1 AND status = 'active' FOR UPDATE", [req.memberId]);
     if (!owner.rowCount) throw paymentError(403, 'Tài khoản không còn hoạt động.');
-    const request = await client.query(`SELECT r.id, r.transaction_code, r.payment_method, r.amount, r.status, r.plan_id,
+    const request = await client.query(`SELECT r.id, r.transaction_code, r.payment_method, r.payment_instructions, r.amount, r.status, r.plan_id,
       p.name AS plan_name, u.username, u.email, u.phone, r.member_id FROM payment_requests r
       JOIN membership_plans p ON p.id = r.plan_id JOIN cms_users u ON u.id = r.member_id
       WHERE r.id = $1 AND r.member_id = $2 FOR UPDATE OF r`, [req.params.id, req.memberId]);
@@ -270,7 +273,7 @@ export const submitPaymentRequest = async (req, res, next) => {
     await client.query("UPDATE payment_requests SET status = 'pending', updated_at = NOW() WHERE id = $1 AND status = 'draft'", [payment.id]);
     await client.query("UPDATE cms_users SET pending_membership_plan_id=(SELECT plan_id FROM payment_requests WHERE member_id=$1 AND status='pending' ORDER BY created_at DESC,id DESC LIMIT 1),updated_at=NOW() WHERE id=$1",[req.memberId]);
     await client.query('COMMIT');
-    void notifyTelegram(paymentMessage({id:payment.id,memberId:payment.member_id,username:payment.username,email:payment.email,phone:payment.phone,planName:payment.plan_name,amount:payment.amount,code:payment.transaction_code,method:paymentLabels[payment.payment_method]}));
+    void notifyTelegram(paymentMessage({id:payment.id,memberId:payment.member_id,username:payment.username,email:payment.email,phone:payment.phone,planName:payment.plan_name,amount:payment.amount,code:payment.transaction_code,method:paymentLabels[payment.payment_method],recipient:payment.payment_instructions}));
     return res.json({ ok: true, status: 'pending' });
   } catch (error) {
     if (client) await client.query('ROLLBACK').catch(() => {});

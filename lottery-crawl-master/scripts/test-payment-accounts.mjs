@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {paymentAccounts,choosePaymentAccount} from '../src/payment-accounts.mjs';
+import {paymentMessage} from '../src/telegram-messages.mjs';
+const first={bankCode:'VCB',accountNumber:'123456789',accountName:'FIRST'};
+const second={bankCode:'ACB',accountNumber:'987654321',accountName:'SECOND'};
+assert.deepEqual(paymentAccounts(first),[first]);
+const accounts=paymentAccounts({...first,accounts:[second]});
+assert.deepEqual(accounts,[first,second]);
+assert.deepEqual(choosePaymentAccount(accounts,null,n=>{assert.equal(n,2);return 0;}),first);
+assert.deepEqual(choosePaymentAccount(accounts,null,()=>1),second);
+assert.deepEqual(choosePaymentAccount([second],first,()=>{throw Error('Should not reroll');}),first);
+assert.throws(()=>paymentAccounts({...first,accounts:[{...second,accountNumber:'bad'}]}));
+assert.throws(()=>paymentAccounts({...first,accounts:[{...first,accountName:'DUPLICATE'}]}));
+const msg=paymentMessage({id:1,username:'test',planName:'Week',amount:99000,code:'TEST',method:'VietQR',recipient:{...second,accountName:'SECOND\nINJECTION'}});
+assert.ok(msg.includes('STK nhận: 987654321'));
+assert.ok(msg.includes('Chủ tài khoản: SECOND INJECTION'));
+console.log('PASS: legacy configuration, multiple recipients, both random branches, frozen recipient, validation and Telegram recipient');

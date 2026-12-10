@@ -1,3 +1,4 @@
+import { paymentAccounts } from '../payment-accounts.mjs';
 import { accountLockedMessage } from '../telegram-messages.mjs';
 import { discountInput, planPricing } from '../plan-pricing.mjs';
 import { getResearchJob, startSalemJob } from '../research-jobs.mjs';
@@ -167,16 +168,19 @@ export const updatePaymentSettings = async (req, res, next) => {
       const input = settings[key] || {};
       value[key] = Object.fromEntries(Object.keys(value[key]).map((field) => [field, field === 'enabled' ? input.enabled === true : String(input[field] || '').trim()]));
     }
+    if (settings.vietqr?.accounts !== undefined && !Array.isArray(settings.vietqr.accounts)) return res.status(400).json({error:'Danh sách tài khoản chưa hợp lệ.'});
+    value.vietqr.accounts = (settings.vietqr?.accounts || []).map(account => Object.fromEntries(['bankCode','accountNumber','accountName','transferContent'].map(field => [field,String(account?.[field] || '').trim()])));
+    if (value.vietqr.enabled) paymentAccounts(value.vietqr);
     const result = await pool.query(`INSERT INTO api_settings (setting_key, setting_value, updated_at) VALUES ('payment_gateways', $1, NOW())
       ON CONFLICT (setting_key) DO UPDATE SET setting_value = EXCLUDED.setting_value, updated_at = NOW() RETURNING updated_at`, [JSON.stringify(value)]);
     return res.json({ settings: value, updatedAt: result.rows[0].updated_at });
-  } catch (error) { return next(error); }
+  } catch (error) { if (error.status) return res.status(error.status).json({error:error.message}); return next(error); }
 };
 
 export const listNotifications = async (_req, res, next) => {
   try {
     const hasApipay = (await pool.query("SELECT to_regclass('apipay_orders') IS NOT NULL AS ready")).rows[0].ready;
-    const requests = await pool.query(`SELECT r.id, r.transaction_code, r.payment_method, r.amount, r.status, r.created_at, r.updated_at, r.reviewed_by, r.reviewed_at,
+    const requests = await pool.query(`SELECT r.id, r.transaction_code, r.payment_method, r.payment_instructions, r.amount, r.status, r.created_at, r.updated_at, r.reviewed_by, r.reviewed_at,
       ${hasApipay ? 'o.sandbox AS apipay_sandbox, o.provider_id AS apipay_provider_id, o.content AS apipay_content' : 'NULL::boolean AS apipay_sandbox, NULL::text AS apipay_provider_id, NULL::text AS apipay_content'},
       u.username, u.email, p.name AS plan_name
       FROM payment_requests r JOIN cms_users u ON u.id = r.member_id JOIN membership_plans p ON p.id = r.plan_id

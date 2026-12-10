@@ -132,11 +132,21 @@ try {
     check((await create(alice,{planId:id})).status===400,'Invalid plan ID rejected');
   }
   check((await create(alice,{paymentMethod:'constructor'})).status===400,'Inherited payment method rejected');
-  const first=await create(alice,{amount:1,memberId:bob.id,status:'approved'});
+  const bankSettings={vietqr:{enabled:true,bankCode:'VCB',accountNumber:'123456789',accountName:'TEST RECEIVER',accounts:[{bankCode:'ACB',accountNumber:'987654321',accountName:'SECOND RECEIVER'}]},momo:{enabled:true}};
+  const saveBanks=settings=>request('PUT','/admin/payments',{settings},adminToken);
+  check((await saveBanks(bankSettings)).status===200,'CMS accepts multiple bank accounts');
+  const bankRead=await request('GET','/admin/payments',undefined,adminToken);
+  check(bankRead.body.settings.vietqr.accounts.length===1,'Additional account persists in CMS');
+  check((await saveBanks({...bankSettings,vietqr:{...bankSettings.vietqr,accounts:[{bankCode:'ACB',accountNumber:'bad',accountName:'BAD'}]}})).status===400,'Invalid extra account rejected');
+  check((await saveBanks({...bankSettings,vietqr:{...bankSettings.vietqr,accounts:[{bankCode:'VCB',accountNumber:'123456789',accountName:'DUPLICATE'}]}})).status===400,'Duplicate bank account rejected');
+  const first=await create(alice,{amount:1,memberId:bob.id,status:'approved',instructions:{bankCode:'FAKE',accountNumber:'111111',accountName:'ATTACKER'}});
   check(first.status===200 && first.body.paymentRequest.amount===123000,'Server price and owner override client fields');
   const order=first.body.paymentRequest;
+  check([bankSettings.vietqr,...bankSettings.vietqr.accounts].some(bank=>['bankCode','accountNumber','accountName'].every(key=>bank[key]===order.instructions[key])),'Server selects configured recipient and ignores client bank fields');
+  await saveBanks({...bankSettings,vietqr:{enabled:true,bankCode:'TCB',accountNumber:'55555555',accountName:'NEW CMS RECEIVER',accounts:[]}});
   const repeats=await Promise.all(Array.from({length:12},()=>create(alice)));
   check(repeats.every(result=>result.status===200 && result.body.paymentRequest.id===order.id),'Concurrent checkout retries reuse one draft');
+  check(repeats.every(result=>result.body.paymentRequest.instructions.accountNumber===order.instructions.accountNumber),'Existing draft recipient remains frozen after CMS bank changes');
   check((await db.query('SELECT COUNT(*)::int AS count FROM payment_requests WHERE member_id=$1',[alice.id])).rows[0].count===1,'Only one draft stored');
   check((await review(order.id,'approved',alice.token)).status===401,'Member cannot approve payment');
   check((await submit(bob,order.id)).status===404,'Foreign payment submission rejected');
@@ -379,6 +389,8 @@ try {
   check(messages.filter(item=>item.text.startsWith('🎉 Thành viên đăng ký mới') && item.text.includes('race@example.invalid')).length===1,'Concurrent registration sends one notification');
   const paymentMessages=messages.filter(item=>item.text.startsWith('💳 Yêu cầu thanh toán mới #'));
   check(paymentMessages.length>0,'Payment submit notifies Telegram');
+  const bankNotice=paymentMessages.find(item=>item.text.startsWith('💳 Yêu cầu thanh toán mới #'+order.id+'\n'));
+  check(bankNotice?.text.includes('STK nhận: '+order.instructions.accountNumber) && bankNotice.text.includes('Chủ tài khoản: '+order.instructions.accountName),'Telegram uses recipient snapshotted in order, not current CMS settings');
   check(new Set(paymentMessages.map(item=>item.text.split('\n')[0])).size===paymentMessages.length,'Duplicate payment submits do not duplicate Telegram notifications');
   check(messages.every(item=>item.chat_id==='-1000000000000' && !item.text.includes('PaymentTest123!') && !item.text.includes(adminPassword)),'Notifications never contain passwords and use configured admin destination');
   const notificationsSettings=await request('GET','/admin/notifications',undefined,adminToken);
